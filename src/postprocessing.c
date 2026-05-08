@@ -75,7 +75,7 @@
  *   is constructed using the output directory, base filename, and source index.
  *
  */
-PetscErrorCode computeFields(const csemParams params, const CsemSourceSet sources, const DM dm, const Grid grid, const Mat X) {
+PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const Mat X) {
   PetscFunctionBeginUser;
 
   /* Variable declarations */
@@ -114,7 +114,7 @@ PetscErrorCode computeFields(const csemParams params, const CsemSourceSet source
   /* Load receiver data (sequential) */
   PetscCall(VecCreate(PETSC_COMM_SELF, &receivers));
   PetscCall(PetscObjectSetName((PetscObject)receivers, "receivers"));
-  PetscCall(PetscViewerHDF5Open(PETSC_COMM_SELF, params.receiversFile, FILE_MODE_READ, &viewerInput));
+  PetscCall(PetscViewerHDF5Open(PETSC_COMM_SELF, params->common.receiversFile, FILE_MODE_READ, &viewerInput));
   PetscCall(VecLoad(receivers, viewerInput));
   PetscCall(VecSetBlockSize(receivers, NUM_DIMENSIONS));
   PetscCall(VecGetSize(receivers, &globalSizeReceivers));
@@ -193,7 +193,7 @@ PetscErrorCode computeFields(const csemParams params, const CsemSourceSet source
 
   /* Print message */
   PetscCall(PetscPrintf(comm, "\n Compute electric and magnetic fields:\n"));
-  PetscCall(PetscPrintf(comm, "   Receivers filename          = %s\n", params.receiversFile));
+  PetscCall(PetscPrintf(comm, "   Receivers filename          = %s\n", params->common.receiversFile));
   PetscCall(PetscPrintf(comm, "   Number of receivers         = %" PetscInt_FMT "\n", numGlobalReceivers));
   PetscCall(PetscPrintf(comm, "   Postprocessing status       = Initiated\n"));
 
@@ -244,18 +244,18 @@ PetscErrorCode computeFields(const csemParams params, const CsemSourceSet source
       PetscCall(tetrahedronXYZToReference(cell.coordinates, realReceiverCoords, XiEtaZeta));
 
       /* Compute basis functions */
-      switch (params.nord) {
+      switch (params->common.nord) {
       case 1:
         /* Compute nedelec coefficients and its derivatives
          */
-        PetscCall(computeNedelecOrder1Coefficients(params.nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
+        PetscCall(computeNedelecOrder1Coefficients(params->common.nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
 
         /* Compute basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctions(params.nord, XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
+        PetscCall(computeNedelecOrder1BasisFunctions(params->common.nord, XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
                                                      coeffs_const, Ni));
 
         /* Compute curl basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctionCurls(params.nord, Dx_Ni_const, Dy_Ni_const, Dz_Ni_const,
+        PetscCall(computeNedelecOrder1BasisFunctionCurls(params->common.nord, Dx_Ni_const, Dy_Ni_const, Dz_Ni_const,
                                                          (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian, cell.detJacobian, NiCurl));
 
         break;
@@ -360,7 +360,7 @@ PetscErrorCode computeFields(const csemParams params, const CsemSourceSet source
     snprintf(formattedDate, sizeof(formattedDate), "%04" PetscInt_FMT "-%02" PetscInt_FMT "-%02" PetscInt_FMT, year, month, day);
 
     /* Build output file name robustly */
-    PetscCall(PetscStrncpy(outFileName, params.outputDirectory, sizeof(outFileName)));
+    PetscCall(PetscStrncpy(outFileName, params->common.outputDirectory, sizeof(outFileName)));
 
     /* Add "/" if missing */
     size_t len = strlen(outFileName);
@@ -368,7 +368,7 @@ PetscErrorCode computeFields(const csemParams params, const CsemSourceSet source
       PetscCall(PetscStrlcat(outFileName, "/", sizeof(outFileName)));
     }
 
-    PetscCall(PetscStrlcat(outFileName, params.outputFilename, sizeof(outFileName)));
+    PetscCall(PetscStrlcat(outFileName, params->common.outputFilename, sizeof(outFileName)));
     PetscCall(PetscStrlcat(outFileName, "_src", sizeof(outFileName)));
     snprintf(idSource, sizeof(idSource), "%" PetscInt_FMT, i + 1);
     PetscCall(PetscStrlcat(outFileName, idSource, sizeof(outFileName)));
@@ -395,11 +395,11 @@ PetscErrorCode computeFields(const csemParams params, const CsemSourceSet source
     /* Write attributes for data provedance */
     sprintf(version, "%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
     PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Petgem_version", PETSC_STRING, version));
-    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Mesh_filename", PETSC_STRING, params.meshFile));
-    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Receivers_filename", PETSC_STRING, params.receiversFile));
+    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Mesh_filename", PETSC_STRING, params->common.meshFile));
+    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Receivers_filename", PETSC_STRING, params->common.receiversFile));
     PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Date", PETSC_STRING, date));
-    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Nord", PETSC_INT, &params.nord));
-    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "MPI_tasks", PETSC_INT, &params.numMPITasks));
+    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Nord", PETSC_INT, &params->common.nord));
+    PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "MPI_tasks", PETSC_INT, &params->common.numMPITasks));
     PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Source_frequency", PETSC_REAL, &sources.freq));
     PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Source_x_pos", PETSC_REAL, &sources.sourceArray[i].position[0]));
     PetscCall(PetscViewerHDF5WriteAttribute(viewerOutput, NULL, "Source_y_pos", PETSC_REAL, &sources.sourceArray[i].position[1]));

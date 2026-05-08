@@ -67,7 +67,7 @@
  *   is partially implemented and can be extended.
  * - The caller is responsible for managing the lifetime of the returned matrix `B`.
  */
-PetscErrorCode assembleCsemRHS(const csemParams params, const CsemSourceSet sources, const DM dm, const Grid grid, Mat* B) {
+PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, Mat* B) {
   PetscFunctionBeginUser;
 
   /* Variables declaration */
@@ -308,7 +308,7 @@ PetscErrorCode assembleCsemRHS(const csemParams params, const CsemSourceSet sour
  * - The discrete gradient matrix `G` is primarily used for PCBDDC preconditioning.
  * - The caller is responsible for destroying matrices `A` and `G` after use.
  */
-PetscErrorCode assembleCsemLHS(const csemParams params, const CsemSourceSet sources, const DM dm, const Grid grid, const Vec resistivity,
+PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const Vec resistivity,
                                Mat* A, Mat* G) {
   PetscFunctionBeginUser;
 
@@ -364,8 +364,8 @@ PetscErrorCode assembleCsemLHS(const csemParams params, const CsemSourceSet sour
   PetscCall(VecGetDM(resistivity, &dmResistivity));
 
   /* Compute quadrature points (1D and 3D cases) */
-  PetscCall(computeNum3DQuadraturePoints(params.nord, &quadrature_3d));
-  PetscCall(computeNum1DQuadraturePoints(params.nord, &quadrature_1d));
+  PetscCall(computeNum3DQuadraturePoints(params->common.nord, &quadrature_3d));
+  PetscCall(computeNum1DQuadraturePoints(params->common.nord, &quadrature_1d));
 
   PetscCall(PetscCalloc1(quadrature_3d.numPoints, &quadrature_3d.points));
   PetscCall(PetscCalloc1(quadrature_1d.numPoints, &quadrature_1d.points));
@@ -393,7 +393,7 @@ PetscErrorCode assembleCsemLHS(const csemParams params, const CsemSourceSet sour
 
   /* Print linear system statistics */
   PetscCall(PetscPrintf(comm, "\n Assembly LHS:\n"));
-  PetscCall(PetscPrintf(comm, "   Num of MPI tasks    = %d\n", params.numMPITasks));
+  PetscCall(PetscPrintf(comm, "   Num of MPI tasks    = %d\n", params->common.numMPITasks));
   PetscCall(PetscPrintf(comm, "   Matrix size         = %" PetscInt_FMT " x %" PetscInt_FMT "\n", M, M));
   PetscCall(PetscPrintf(comm, "   Assembly process    = Initiated\n"));
 
@@ -417,10 +417,10 @@ PetscErrorCode assembleCsemLHS(const csemParams params, const CsemSourceSet sour
     PetscCall(computeCellOrientation(&cell));
 
     /* Compute mass and stifness matrices for cell i */
-    PetscCall(computeElementalMatrices(params.nord, grid.numDofInCell, &cell, &quadrature_3d, Me, Ke));
+    PetscCall(computeElementalMatrices(params->common.nord, grid.numDofInCell, &cell, &quadrature_3d, Me, Ke));
 
     /* Compute gradient matrix */
-    PetscCall(computeElementalGradientMatrix(params.nord, grid.numDofInCell, grid.numH1DofInCell, &cell, &quadrature_1d, gradientMatrix));
+    PetscCall(computeElementalGradientMatrix(params->common.nord, grid.numDofInCell, grid.numH1DofInCell, &cell, &quadrature_1d, gradientMatrix));
 
     /* Check that gradientMatrix is the kernel of Ke */
     PetscCall(checkDiscreteGradientKernel(Ke[0], gradientMatrix[0], grid.numDofInCell, grid.numH1DofInCell, i));
@@ -442,7 +442,7 @@ PetscErrorCode assembleCsemLHS(const csemParams params, const CsemSourceSet sour
 
     /* Insert closure to discrete gradient matrix */
     /* XXX TODO higher order*/
-    if (params.nord == 1) {
+    if (params->common.nord == 1) {
       PetscCall(PetscArrayzero(closureLHS, grid.numDofInCell * grid.numH1DofInCell));
       for (PetscInt j = 0; j < grid.numDofInCell; j++) {
         for (PetscInt k = 0; k < grid.numH1DofInCell; k++) {
@@ -468,7 +468,7 @@ PetscErrorCode assembleCsemLHS(const csemParams params, const CsemSourceSet sour
      connectivity information within the solver. Just use
      nonzero dofs */
   /* XXX TODO higher order*/
-  if (params.nord == 1) {
+  if (params->common.nord == 1) {
     PetscCall(MatFilter(*G, 0, PETSC_TRUE, PETSC_FALSE));
   }
 

@@ -70,7 +70,7 @@
  * - Ensure B has the correct size and ordering consistent with A.
  * - G must be compatible with the ordering of DOFs in A if MATIS/PCBDDC is used.
  */
-PetscErrorCode solveCsemSystem(const csemParams params, const DM dm, const Mat A, const Mat B, const Mat G, Mat* X) {
+PetscErrorCode solveCsemSystem(const csemParams* params, const DM dm, const Mat A, const Mat B, const Mat G, Mat* X) {
 
   PetscFunctionBeginUser;
 
@@ -93,7 +93,7 @@ PetscErrorCode solveCsemSystem(const csemParams params, const DM dm, const Mat A
 
     PetscCall(KSPGetPC(ksp, &pc));
     PetscCall(PCSetType(pc, PCBDDC));
-    PetscCall(PCBDDCSetDiscreteGradient(pc, G, params.nord, 0, PETSC_TRUE, PETSC_TRUE));
+    PetscCall(PCBDDCSetDiscreteGradient(pc, G, params->common.nord, 0, PETSC_TRUE, PETSC_TRUE));
   }
   PetscCall(KSPSetFromOptions(ksp));
 

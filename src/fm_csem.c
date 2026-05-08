@@ -92,10 +92,13 @@ int main(int argc, char** argv) {
   Extrae_event(1000, 3);
 #endif
 
+  /* Mode selection (mode forward) */
+  params.mode = MODE_FORWARD;
+
   /* Start timer for read params */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(readCsemParams(size, &params));
+  PetscCall(readCsemParams(&params));
 
   /* End timer for read params */
   PetscCall(PetscTime(&end_timer));
@@ -113,7 +116,7 @@ int main(int argc, char** argv) {
   /* Start timer for setup source */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(setupCsemSource(params, &sources));
+  PetscCall(setupCsemSource(&params, &sources));
 
   /* End timer for setup source */
   PetscCall(PetscTime(&end_timer));
@@ -131,7 +134,7 @@ int main(int argc, char** argv) {
   /* Start timer for import grid */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(importGrid(params, &dm, &resistivity));
+  PetscCall(importGrid(&params, &dm, &resistivity));
 
   /* End timer for import grid */
   PetscCall(PetscTime(&end_timer));
@@ -149,7 +152,7 @@ int main(int argc, char** argv) {
   /* Start timer for setup grid */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(setupCsemGrid(params, &dm, &grid));
+  PetscCall(setupCsemGrid(&params, &dm, &grid));
 
   /* End timer for setup grid */
   PetscCall(PetscTime(&end_timer));
@@ -168,8 +171,8 @@ int main(int argc, char** argv) {
   PetscCall(PetscTime(&start_timer));
 
   /* Assemble linear system */
-  PetscCall(assembleCsemRHS(params, sources, dm, grid, &B));
-  PetscCall(assembleCsemLHS(params, sources, dm, grid, resistivity, &A, &G));
+  PetscCall(assembleCsemRHS(&params, sources, dm, grid, &B));
+  PetscCall(assembleCsemLHS(&params, sources, dm, grid, resistivity, &A, &G));
 
   /* End timer for assembly */
   PetscCall(PetscTime(&end_timer));
@@ -187,7 +190,7 @@ int main(int argc, char** argv) {
   /* Start timer for solver */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(solveCsemSystem(params, dm, A, B, G, &X));
+  PetscCall(solveCsemSystem(&params, dm, A, B, G, &X));
 
   /* End timer for solver */
   PetscCall(PetscTime(&end_timer));
@@ -205,7 +208,7 @@ int main(int argc, char** argv) {
   /* Start timer for postprocessing */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(computeFields(params, sources, dm, grid, X));
+  PetscCall(computeFields(&params, sources, dm, grid, X));
 
   /* End timer for postprocessing */
   PetscCall(PetscTime(&end_timer));

@@ -70,7 +70,7 @@
  * - The function supports multiple sources, each with full spatial and
  *   electrical parameters.
  */
-PetscErrorCode setupCsemSource(const csemParams params, CsemSourceSet* sources) {
+PetscErrorCode setupCsemSource(const csemParams* params, CsemSourceSet* sources) {
   PetscFunctionBeginUser;
 
   /* Variables declaration */
@@ -81,7 +81,7 @@ PetscErrorCode setupCsemSource(const csemParams params, CsemSourceSet* sources) 
   FILE* inputFile;
 
   /* Open source file */
-  inputFile = fopen(params.sourceFilename, "r");
+  inputFile = fopen(params->common.sourceFilename, "r");
   PetscCheck(inputFile, PETSC_COMM_WORLD, PETSC_ERR_FILE_OPEN, "Exiting: Error opening source file %s.\n", params.sourceFilename);
 
   /* Read frequency from the first non-comment, non-empty
@@ -91,7 +91,7 @@ PetscErrorCode setupCsemSource(const csemParams params, CsemSourceSet* sources) 
       PetscCheck(0, PETSC_COMM_WORLD, PETSC_ERR_FILE_READ,
                  "Exiting: Error reading frequency from "
                  "source file %s.\n",
-                 params.sourceFilename);
+                 params->common.sourceFilename);
     }
   } while (line[0] == '#' || line[0] == '\n');
 
@@ -100,7 +100,7 @@ PetscErrorCode setupCsemSource(const csemParams params, CsemSourceSet* sources) 
   PetscCheck(ret == 1, PETSC_COMM_WORLD, PETSC_ERR_FILE_READ,
              "Error parsing source frequency from source "
              "file %s.\n",
-             params.sourceFilename);
+             params->common.sourceFilename);
 
   /* Count number of source lines */
   filePos = ftell(inputFile); /* save current position

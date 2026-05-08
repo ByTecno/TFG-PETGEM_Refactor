@@ -60,7 +60,7 @@
  *       routines to handle parallel mesh loading. All output vectors and DMs
  *       are allocated and ready for use in PETSc parallel computations.
  */
-PetscErrorCode importGrid(const csemParams params, DM* odm, Vec* resistivity_output) {
+PetscErrorCode importGrid(const csemParams* params, DM* odm, Vec* resistivity_output) {
   PetscFunctionBegin;
 
   /* Variables declaration */
@@ -171,7 +171,7 @@ PetscErrorCode importGrid(const csemParams params, DM* odm, Vec* resistivity_out
  * @note The H1 DM (`grid->H1dm`) is cloned from the H(curl) DM and can be used independently for
  *       additional computations, e.g., scalar potential fields.
  */
-PetscErrorCode setupCsemGrid(const csemParams params, DM* dm, Grid* grid) {
+PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
 
   PetscFunctionBeginUser;
 
@@ -217,10 +217,10 @@ PetscErrorCode setupCsemGrid(const csemParams params, DM* dm, Grid* grid) {
   /* Compute DOFs for PETGEM basis functions at vertex,
    * edges, faces, and volume */
   numDofInVertex = 0;
-  numDofInEdge = params.nord;
-  numDofInFace = params.nord * (params.nord - 1);
-  numDofInVolume = params.nord * (params.nord - 1) * (params.nord - 2) / 2;
-  numDofInCell = params.nord * (params.nord + 2) * (params.nord + 3) / 2;
+  numDofInEdge = params->common.nord;
+  numDofInFace = params->common.nord * (params->common.nord - 1);
+  numDofInVolume = params->common.nord * (params->common.nord - 1) * (params->common.nord - 2) / 2;
+  numDofInCell = params->common.nord * (params->common.nord + 2) * (params->common.nord + 3) / 2;
   PetscInt numDof[4] = {numDofInVertex, numDofInEdge, numDofInFace, numDofInVolume};
 
   /* Get the IS for boundaries */
@@ -335,7 +335,7 @@ PetscErrorCode setupCsemGrid(const csemParams params, DM* dm, Grid* grid) {
   /* Print grid data */
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "\n Mesh data:\n"));
 
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Filename         = %s\n", params.meshFile));
+  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Filename         = %s\n", params->common.meshFile));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of vertices  = %" PetscInt_FMT "\n", grid->numVerticesGlobal));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of edges     = %" PetscInt_FMT "\n", grid->numEdgesGlobal));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of faces     = %" PetscInt_FMT "\n", grid->numFacesGlobal));
@@ -343,7 +343,7 @@ PetscErrorCode setupCsemGrid(const csemParams params, DM* dm, Grid* grid) {
 
   /* Print HEFEM statistics */
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "\n HEFEM data:\n"));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Basis order             = %" PetscInt_FMT "\n", params.nord));
+  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Basis order             = %" PetscInt_FMT "\n", params->common.nord));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per vertex  = %" PetscInt_FMT "\n", grid->numDofInVertex));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per edge    = %" PetscInt_FMT "\n", grid->numDofInEdge));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per Face    = %" PetscInt_FMT "\n", grid->numDofInFace));
