@@ -18,17 +18,52 @@
 #define INPUTS_H
 
 #include <petsc.h>
+#include <string.h>
 
+/* Execution mode */
+typedef enum {
+    MODE_FORWARD,
+    MODE_INVERSION
+} SimMode;
+
+/* Shared parameters by all modes */
 typedef struct {
-  char meshFile[PETSC_MAX_PATH_LEN];
-  char receiversFile[PETSC_MAX_PATH_LEN];
-  char outputDirectory[PETSC_MAX_PATH_LEN];
-  char outputFilename[PETSC_MAX_PATH_LEN];
-  char sourceFilename[PETSC_MAX_PATH_LEN];
-  PetscInt nord;
-  PetscMPIInt numMPITasks;
+    PetscInt nord;
+    PetscMPIInt numMPITasks;
+    char receiversFile[PETSC_MAX_PATH_LEN];
+    char sourceFilename[PETSC_MAX_PATH_LEN];
+    char outputDirectory[PETSC_MAX_PATH_LEN];
+    char outputFilename[PETSC_MAX_PATH_LEN];
+    char meshFile[PETSC_MAX_PATH_LEN];
+} CommonParams;
+
+/* Forward mode specific parameters */
+typedef struct {
+} ForwardParams;
+
+/* Inversion mode specific parameters */
+typedef struct {
+    char observedDataFile[PETSC_MAX_PATH_LEN];
+    PetscInt maxIter;
+    PetscInt lbfgsMemory;
+    PetscReal lambda;
+    PetscReal errorLevel;
+    PetscReal gtol;
+    PetscReal diagGradientWeight;
+    PetscInt numFreqs;
+    
+} InversionParams;
+
+/* Multi-mode structure */
+typedef struct {
+    SimMode mode;
+    CommonParams common;
+    union {
+        ForwardParams forward;
+        InversionParams inversion;
+    } specific;
 } csemParams;
 
-PetscErrorCode readCsemParams(const PetscMPIInt size, csemParams* params);
+PetscErrorCode readCsemParams(csemParams* params);
 
 #endif
