@@ -86,7 +86,9 @@ PetscErrorCode readCsemParams(csemParams* params) {
 
    /* Read mesh filename */
   PetscCall(PetscOptionsGetString(NULL, NULL, "-mesh_filename", params->common.meshFile, sizeof(params->common.meshFile), &flg));
-  PetscCheck(flg, PETSC_COMM_WORLD, PETSC_ERR_USER, "Option -mesh_filename is required");
+  PetscCheck(flg, PETSC_COMM_WORLD, PETSC_ERR_USER, 
+              "Exiting: Mesh file missing. Mandatory"
+              "parameter required for simulation.\n");
          
 
    /* Read receivers filename (hdf5 format) */
