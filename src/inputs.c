@@ -117,7 +117,7 @@ PetscErrorCode readCsemParams(csemParams* params) {
 
 
    /* --- MODE SPECIFIC PARAMETERS --- */
-   switch (params->common.mode) {
+   switch (params->mode) {
       
       case MODE_FORWARD:
          break; /* No additional parameters as of now */
