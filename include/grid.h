@@ -21,19 +21,20 @@
 #include <petsc.h>
 
 typedef struct {
-  PetscInt numCellsLocal;     /* Number of local cells        */
+
+  /* Global counters */
   PetscInt numCellsGlobal;    /* Number of global cells */
-  PetscInt numFacesLocal;     /* Number of local faces        */
   PetscInt numFacesGlobal;    /* Number of global cells */
-  PetscInt numEdgesLocal;     /* Number of local edges        */
   PetscInt numEdgesGlobal;    /* Number of global edges   */
+  PetscInt numVerticesGlobal; /* Number of global vertices  */
+
+  /* Local counters */
+  PetscInt numCellsLocal;     /* Number of local cells    */
+  PetscInt numFacesLocal;     /* Number of local faces    */
+  PetscInt numEdgesLocal;     /* Number of local edges    */
   PetscInt numVerticesLocal;  /* Number of local vertices */
-  PetscInt numVerticesGlobal; /* Number of global vertices    */
-  PetscInt numDofInVertex;    /* Number of dofs per vertex */
-  PetscInt numDofInEdge;      /* Number of dofs per edge      */
-  PetscInt numDofInFace;      /* Number of dofs per vertex    */
-  PetscInt numDofInVolume;    /* Number of dofs per volume */
-  PetscInt numDofInCell;      /* Number of dofs per cell      */
+
+  /* Index ranks */
   PetscInt cellStart;         /* Index of global cell start   */
   PetscInt cellEnd;           /* Index of global cell end     */
   PetscInt faceStart;         /* Index of global face start   */
@@ -42,10 +43,10 @@ typedef struct {
   PetscInt edgeEnd;           /* Index of global edge end     */
   PetscInt vertexStart;       /* Index of global vertex start */
   PetscInt vertexEnd;         /* Index of global vertex end   */
+
+  /* Dimension */
   PetscInt dim;               /* Number of dimensions         */
 
-  PetscInt numH1DofInCell; /* Number of H1 dofs per cell */
-  DM H1dm;
 } Grid;
 
 typedef struct {
@@ -61,7 +62,7 @@ typedef struct {
 
 PetscErrorCode importGrid(const csemParams* params, DM* odm, Vec* resistivity_output);
 
-PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid);
+PetscErrorCode setupGrid(const csemParams* params, DM* dm, Grid* grid);
 
 PetscErrorCode locatePoint(const DM dm, const PetscReal* position, PetscInt* pointInCell);
 

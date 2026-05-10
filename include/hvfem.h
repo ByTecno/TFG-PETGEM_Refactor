@@ -82,4 +82,33 @@ PetscErrorCode printCellEntities(const DM dm, const PetscInt cell);
 
 PetscErrorCode checkDiscreteGradientKernel(const PetscReal* M, const PetscReal* G, const PetscInt m, const PetscInt n, const PetscInt cell);
 
+
+
+/* FEM Context struct */
+
+typedef struct {
+  /* Base order */
+  PetscInt nord;
+
+  /* DOFs */
+  PetscInt numDofInVertex;
+  PetscInt numDofInEdge;
+  PetscInt numDofInFace;
+  PetscInt numDofInVolume;
+  PetscInt numDofInCell;
+  PetscInt numH1DofInCell;
+
+  /* DM for space H1 */
+  DM H1dm;
+
+  /* Precalculated quadratures */
+  Quadrature1D quadrature_1d;
+  Quadrature3D quadrature_3d;
+
+} FEMContext; 
+
+PetscErrorCode setupFEMContext(const csemParams* params, DM dm, FEMContext* fem);
+
+PetscErrorCode destroyFEMContext(FEMContext* fem);
+
 #endif
