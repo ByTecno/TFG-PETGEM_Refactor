@@ -76,7 +76,7 @@ PetscErrorCode importGrid(const csemParams* params, DM* odm, Vec* resistivity_ou
   /* Create and setup DM object */
   PetscCall(DMCreate(PETSC_COMM_WORLD, &dm));
   PetscCall(DMSetType(dm, DMPLEX));
-  PetscCall(PetscStrlen(params.meshFile, &load));
+  PetscCall(PetscStrlen(params->common.meshFile, &load));
   if (!load) {
     PetscCall(DMSetFromOptions(dm));
     *odm = dm;
@@ -86,7 +86,7 @@ PetscErrorCode importGrid(const csemParams* params, DM* odm, Vec* resistivity_ou
   /* Must use the same name of mesh used to dump the HDF5
    * file */
   PetscCall(PetscObjectSetName((PetscObject)dm, "petgem_mesh"));
-  PetscCall(PetscViewerHDF5Open(PETSC_COMM_WORLD, params.meshFile, FILE_MODE_READ, &viewer));
+  PetscCall(PetscViewerHDF5Open(PETSC_COMM_WORLD, params->common.meshFile, FILE_MODE_READ, &viewer));
   PetscCall(PetscViewerPushFormat(viewer, PETSC_VIEWER_HDF5_PETSC));
   PetscCall(DMPlexTopologyLoad(dm, viewer, &sfLoad));
   PetscCall(DMPlexLabelsLoad(dm, viewer, sfLoad));

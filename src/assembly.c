@@ -130,7 +130,7 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
 
   /* Print linear system statistics */
   PetscCall(PetscPrintf(comm, "\n Assembly RHS:\n"));
-  PetscCall(PetscPrintf(comm, "   Num of MPI tasks    = %d\n", params.numMPITasks));
+  PetscCall(PetscPrintf(comm, "   Num of MPI tasks    = %d\n", params->common.numMPITasks));
   PetscCall(PetscPrintf(comm, "   Vector size         = %" PetscInt_FMT "\n", M));
   PetscCall(PetscPrintf(comm, "   Assembly process    = Initiated\n"));
 
@@ -185,13 +185,13 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
       PetscCall(tetrahedronXYZToReference(cell.coordinates, sources.sourceArray[i].position, XiEtaZeta));
 
       /* Compute basis functions for cellID */
-      switch (params.nord) {
+      switch (params->common.nord) {
       case 1:
         /* Compute nedelec coefficients and its derivatives */
-        PetscCall(computeNedelecOrder1Coefficients(params.nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
+        PetscCall(computeNedelecOrder1Coefficients(params->common.nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
 
         /* Compute basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctions(params.nord, XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
+        PetscCall(computeNedelecOrder1BasisFunctions(params->common.nord, XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
                                                      coeffs_const, Ni));
         break;
       case 2:

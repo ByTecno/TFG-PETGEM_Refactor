@@ -39,6 +39,7 @@ typedef struct {
 
 /* Forward mode specific parameters */
 typedef struct {
+    
 } ForwardParams;
 
 /* Inversion mode specific parameters */

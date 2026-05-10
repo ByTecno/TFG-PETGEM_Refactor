@@ -82,7 +82,7 @@ PetscErrorCode setupCsemSource(const csemParams* params, CsemSourceSet* sources)
 
   /* Open source file */
   inputFile = fopen(params->common.sourceFilename, "r");
-  PetscCheck(inputFile, PETSC_COMM_WORLD, PETSC_ERR_FILE_OPEN, "Exiting: Error opening source file %s.\n", params.sourceFilename);
+  PetscCheck(inputFile, PETSC_COMM_WORLD, PETSC_ERR_FILE_OPEN, "Exiting: Error opening source file %s.\n", params->common.sourceFilename);
 
   /* Read frequency from the first non-comment, non-empty
    * line */
