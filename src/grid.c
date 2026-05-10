@@ -171,7 +171,7 @@ PetscErrorCode importGrid(const csemParams* params, DM* odm, Vec* resistivity_ou
  * @note The H1 DM (`grid->H1dm`) is cloned from the H(curl) DM and can be used independently for
  *       additional computations, e.g., scalar potential fields.
  */
-PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
+PetscErrorCode setupGrid(const csemParams* params, DM* dm, Grid* grid) {
 
   PetscFunctionBeginUser;
 
@@ -181,13 +181,9 @@ PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
   PetscInt numComp[] = {1};
   PetscInt numBC = 1;
   PetscInt bcField[1] = {0};
-  PetscInt numDofInVertex, numDofInEdge, numDofInFace, numDofInVolume, numDofInCell;
-  PetscInt numH1DofInCell = 4;
-  PetscInt numH1Dof[4] = {1, 0, 0, 0};
   PetscInt numCellsLocal = 0, numCellsGlobal = 0, numFacesLocal = 0, numFacesGlobal = 0;
   PetscInt numEdgesLocal = 0, numEdgesGlobal = 0, numVerticesLocal = 0, numVerticesGlobal = 0;
   PetscInt dim, pStart, cellStart, cellEnd, faceStart, faceEnd, edgeStart, edgeEnd, vertexStart, vertexEnd;
-  DM H1dm;
   IS boundaryIS, globalPointNumbering;
   const PetscInt* gidxs;
 
@@ -220,21 +216,12 @@ PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
   numDofInEdge = params->common.nord;
   numDofInFace = params->common.nord * (params->common.nord - 1);
   numDofInVolume = params->common.nord * (params->common.nord - 1) * (params->common.nord - 2) / 2;
-  numDofInCell = params->common.nord * (params->common.nord + 2) * (params->common.nord + 3) / 2;
   PetscInt numDof[4] = {numDofInVertex, numDofInEdge, numDofInFace, numDofInVolume};
 
   /* Get the IS for boundaries */
   PetscCall(DMLabelGetStratumIS(labelBoundary, 100, &boundaryIS));
   PetscCall(DMPlexCreateSection(*dm, NULL, numComp, numDof, numBC, bcField, NULL, &boundaryIS, NULL, &section));
   PetscCall(DMSetLocalSection(*dm, section));
-  PetscCall(PetscSectionDestroy(&section));
-
-  /* DM for H1 conforming space TODO XXX make it depend on
-   * params.nord */
-  PetscCall(DMClone(*dm, &H1dm));
-  PetscCall(DMSetNumFields(H1dm, 1));
-  PetscCall(DMPlexCreateSection(H1dm, NULL, numComp, numH1Dof, 0, NULL, NULL, NULL, NULL, &section));
-  PetscCall(DMSetLocalSection(H1dm, section));
   PetscCall(PetscSectionDestroy(&section));
 
   /* Create point numbering */
@@ -314,11 +301,6 @@ PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
   grid->numEdgesGlobal = numEdgesGlobal;
   grid->numVerticesLocal = numVerticesLocal;
   grid->numVerticesGlobal = numVerticesGlobal;
-  grid->numDofInVertex = numDofInVertex;
-  grid->numDofInEdge = numDofInEdge;
-  grid->numDofInFace = numDofInFace;
-  grid->numDofInVolume = numDofInVolume;
-  grid->numDofInCell = numDofInCell;
   grid->cellStart = cellStart;
   grid->cellEnd = cellEnd;
   grid->faceStart = faceStart;
@@ -329,9 +311,6 @@ PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
   grid->vertexEnd = vertexEnd;
   grid->dim = dim;
 
-  grid->numH1DofInCell = numH1DofInCell;
-  grid->H1dm = H1dm;
-
   /* Print grid data */
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "\n Mesh data:\n"));
 
@@ -340,15 +319,6 @@ PetscErrorCode setupCsemGrid(const csemParams* params, DM* dm, Grid* grid) {
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of edges     = %" PetscInt_FMT "\n", grid->numEdgesGlobal));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of faces     = %" PetscInt_FMT "\n", grid->numFacesGlobal));
   PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of cells     = %" PetscInt_FMT "\n", grid->numCellsGlobal));
-
-  /* Print HEFEM statistics */
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "\n HEFEM data:\n"));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Basis order             = %" PetscInt_FMT "\n", params->common.nord));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per vertex  = %" PetscInt_FMT "\n", grid->numDofInVertex));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per edge    = %" PetscInt_FMT "\n", grid->numDofInEdge));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per Face    = %" PetscInt_FMT "\n", grid->numDofInFace));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per volume  = %" PetscInt_FMT "\n", grid->numDofInVolume));
-  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "   Num of dofs per cell    = %" PetscInt_FMT "\n", grid->numDofInCell));
 
   /* Restore global numbering and free memory */
   PetscCall(ISRestoreIndices(globalPointNumbering, &gidxs));
