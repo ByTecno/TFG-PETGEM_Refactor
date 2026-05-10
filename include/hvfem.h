@@ -72,7 +72,7 @@ PetscErrorCode computeNedelecOrder1BasisFunctionCurls(const PetscInt nord, const
                                                       const PetscReal jacobian[NUM_DIMENSIONS][NUM_DIMENSIONS], const PetscReal detJacobian,
                                                       PetscReal** NiCurl);
 
-PetscErrorCode computeNedelecOrder1Coefficients(const PetscInt nord, PetscReal** coeffs, PetscReal** Dx_Ni, PetscReal** Dy_Ni,
+PetscErrorCode computeNedelecOrder1Coefficients(PetscReal** coeffs, PetscReal** Dx_Ni, PetscReal** Dy_Ni,
                                                 PetscReal** Dz_Ni);
 
 PetscErrorCode computeElementalGradientMatrix(const PetscInt nord, const PetscInt numDofInCell, const PetscInt numH1DofInCell,

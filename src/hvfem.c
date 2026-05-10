@@ -2476,7 +2476,7 @@ PetscErrorCode compute3DQuadraturePoints(Quadrature3D* quadrature) {
  * 5. Frees all temporary PETSc objects (matrices and index sets) used for the solve.
  *
  */
-PetscErrorCode computeNedelecOrder1Coefficients(const PetscInt nord, PetscReal** coeffs, PetscReal** Dx_Ni, PetscReal** Dy_Ni,
+PetscErrorCode computeNedelecOrder1Coefficients(PetscReal** coeffs, PetscReal** Dx_Ni, PetscReal** Dy_Ni,
                                                 PetscReal** Dz_Ni) {
   PetscFunctionBeginUser;
 
@@ -2486,10 +2486,7 @@ PetscErrorCode computeNedelecOrder1Coefficients(const PetscInt nord, PetscReal**
   PetscReal EPS = 1e-14;
   PetscScalar* coef_array;
   PetscReal val;
-  PetscInt numDofInCell;
-
-  /* Compute number of dofs per cell */
-  numDofInCell = nord * (nord + 2) * (nord + 3) / 2;
+  PetscInt numDofInCell = 6; /* numDofInCell is always 6 when nord = 1*/
 
   /* Define data for matrix */
   PetscScalar matriz_data[36] = {1.0,  0.0,  0.0,  0.0,  0.0, 0.0,   /* Row 0 */
@@ -3441,5 +3438,102 @@ PetscErrorCode checkDiscreteGradientKernel(const PetscReal* M, const PetscReal* 
       }
     }
   }
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+
+PetscErrorCode setupFEMContext(const csemParams* params, DM dm, FEMContext* fem) {
+  PetscFunctionBeginUser;
+
+  fem->nord = params->common.nord;
+
+  /* Compute DOFs for PETGEM basis functions at vertex,
+   * edges, faces, and volume */
+  fem->numDofInVertex = 0;
+  fem->numDofInEdge = fem->nord;
+  fem->numDofInFace = fem->nord * (fem->nord - 1);
+  fem->numDofInVolume = fem->common.nord * (fem->common.nord - 1) * (fem->common.nord - 2) / 2;
+  fem->numDofInCell = fem->common.nord * (fem->common.nord + 2) * (fem->common.nord + 3) / 2;
+  fem->numH1DofInCell = 4;
+
+  /* DM for H1 conforming space, depends on nord*/
+  PetscInt numComp[] = {1};
+  PetscInt numH1Dof[4] = {1, 0, 0, 0};
+  PetscSection section;
+
+  PetscCall(DMClone(dm, &fem->H1dm));
+  PetscCall(DMSetNumFields(fem->H1dm, 1));
+  PetscCall(DMPlexCreateSection(fem->H1dm, NULL, numComp, numH1Dof, 0, NULL, NULL, NULL, NULL, &section));
+  PetscCall(DMSetLocalSection(fem->H1dm, section));
+  PetscCall(PetscSectionDestroy(&section));
+
+
+  /* Compute quadrature points (1D and 3D cases) */
+
+  /* Initialize 3D quadrature*/
+  PetscCall(computeNum3DQuadraturePoints(fem->nord, &fem->quadrature_3d));
+  PetscCall(PetscCalloc1(fem->quadrature_3d.numPoints, &fem->quadrature_3d.points));
+  for (PetscInt i = 0; i < fem->quadrature_3d.numPoints; i++) {
+    PetscCall(PetscCalloc1(NUM_DIMENSIONS, &fem->quadrature_3d.points[i]));
+  }
+  PetscCall(PetscCalloc1(fem->quadrature_3d.numPoints, &fem->quadrature_3d.weights));
+  PetscCall(compute3DQuadraturePoints(&fem->quadrature_3d));
+
+  /* Initialize 1D quadrature */  
+  PetscCall(computeNum1DQuadraturePoints(fem->nord, &fem->quadrature_1d));
+  PetscCall(PetscCalloc1(fem->quadrature_1d.numPoints, &fem->quadrature_1d.points));
+  PetscCall(PetscCalloc1(fem->quadrature_1d.numPoints, &fem->quadrature_1d.weights));
+  PetscCall(compute1DQuadraturePoints(&fem->quadrature_1d));
+
+  /* Allocate memory for LHS */
+  PetscCall(PetscCalloc1(fem->numDofInCell, &fem->nedelecCoeffs));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dx_Ni));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dy_Ni));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dz_Ni));
+  for(PetscInt i = 0; i < fem->numDofInCell; i++) {
+      PetscCall(PetscCalloc1(fem->numDofInCell, &fem->nedelecCoeffs[i]));
+      PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dx_Ni[i]));
+      PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dy_Ni[i]));
+      PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dz_Ni[i]));
+  }
+
+
+  /* Precompute Nedelec coefficients */
+
+  PetscCall(computeNedelecOrder1Coefficients(fem->nedelecCoeffs, fem->Dx_Ni, fem->Dy_Ni, fem->Dz_Ni));
+
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+
+PetscErrorCode destroyFEMContext(FEMContext* fem) {
+  PetscFunctionBeginUser;
+
+  /* Free 3D quadrature */
+  for (PetscInt i = 0; i < fem->quadrature_3d.numPoints; i++)
+    PetscCall(PetscFree(fem->quadrature_3d.points[i]));
+  PetscCall(PetscFree(fem->quadrature_3d.points));
+  PetscCall(PetscFree(fem->quadrature_3d.weights));
+
+  /* Free 1D quadrature */
+  PetscCall(PetscFree(fem->quadrature_1d.points));
+  PetscCall(PetscFree(fem->quadrature_1d.weights));
+
+  /* Free Nedelec coefficients */
+  for (PetscInt i = 0; i < fem->numDofInCell; i++) {
+    PetscCall(PetscFree(fem->nedelecCoeffs[i]));
+    PetscCall(PetscFree(fem->Dx_Ni[i]));
+    PetscCall(PetscFree(fem->Dy_Ni[i]));
+    PetscCall(PetscFree(fem->Dz_Ni[i]));
+  }
+  PetscCall(PetscFree(fem->nedelecCoeffs));
+  PetscCall(PetscFree(fem->Dx_Ni));
+  PetscCall(PetscFree(fem->Dy_Ni));
+  PetscCall(PetscFree(fem->Dz_Ni));
+
+  /* Destroy H1 DM */
+  PetscCall(DMDestroy(&fem->H1dm));
+
+
   PetscFunctionReturn(PETSC_SUCCESS);
 }
