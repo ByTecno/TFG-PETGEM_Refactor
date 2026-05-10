@@ -101,6 +101,12 @@ typedef struct {
   /* DM for space H1 */
   DM H1dm;
 
+  /* Precalculated coefficients */
+  PetscReal** nedelecCoeffs;
+  PetscReal** Dx_Ni;
+  PetscReal** Dy_Ni;
+  PetscReal** Dz_Ni;
+
   /* Precalculated quadratures */
   Quadrature1D quadrature_1d;
   Quadrature3D quadrature_3d;
