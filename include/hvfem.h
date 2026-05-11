@@ -18,6 +18,7 @@
 
 #include "constants.h"
 #include "grid.h"
+#include "inputs.h"
 #include <petsc.h>
 #include <petscdmplex.h>
 
@@ -63,11 +64,11 @@ PetscErrorCode computeVectorRotation(const PetscReal azimuth, const PetscReal di
 PetscErrorCode computeElementalMatrices(const PetscInt nord, const PetscInt numDofInCell, const Cell* cell, const Quadrature3D* quadrature,
                                         PetscReal** Me, PetscReal** Ke);
 
-PetscErrorCode computeNedelecOrder1BasisFunctions(const PetscInt nord, const PetscReal point[NUM_DIMENSIONS],
+PetscErrorCode computeNedelecOrder1BasisFunctions(const PetscReal point[NUM_DIMENSIONS],
                                                   const PetscReal jacobian[NUM_DIMENSIONS][NUM_DIMENSIONS], const PetscReal* const* coeffs,
                                                   PetscReal** Ni);
 
-PetscErrorCode computeNedelecOrder1BasisFunctionCurls(const PetscInt nord, const PetscReal* const* Dx_Ni, const PetscReal* const* Dy_Ni,
+PetscErrorCode computeNedelecOrder1BasisFunctionCurls(const PetscReal* const* Dx_Ni, const PetscReal* const* Dy_Ni,
                                                       const PetscReal* const* Dz_Ni,
                                                       const PetscReal jacobian[NUM_DIMENSIONS][NUM_DIMENSIONS], const PetscReal detJacobian,
                                                       PetscReal** NiCurl);

@@ -13,6 +13,7 @@ static char help[] = "PETGEM kernel for 3D CSEM modeling using high-order vector
 
 /* PETGEM functions */
 #include "assembly.h"
+#include "hvfem.h"
 #include "common.h"
 #include "constants.h"
 #include "grid.h"
@@ -57,6 +58,7 @@ int main(int argc, char** argv) {
   Mat A, B, X;
   Mat G = NULL;
   csemParams params;
+  FEMContext fem;
   Grid grid;
   CsemSourceSet sources = {0, 0, NULL};
   PetscLogDouble timers[7];
@@ -149,13 +151,24 @@ int main(int argc, char** argv) {
   Extrae_event(1000, 6);
 #endif
 
+  /* Start timer for setup FEM context */
+  PetscCall(PetscTime(&start_timer));
+
+  PetscCall(setupFEMContext(&params, dm, &fem));
+
+  /* End timer for setup FEM context */
+  PetscCall(PetscTime(&end_timer));
+
+  timers[3] = end_timer - start_timer;
+
   /* Start timer for setup grid */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(setupCsemGrid(&params, &dm, &grid));
+  PetscCall(setupGrid(&params, &dm, &grid));
 
   /* End timer for setup grid */
   PetscCall(PetscTime(&end_timer));
+  
   timers[3] = end_timer - start_timer;
 
 #ifdef USE_EXTRAE
@@ -171,8 +184,8 @@ int main(int argc, char** argv) {
   PetscCall(PetscTime(&start_timer));
 
   /* Assemble linear system */
-  PetscCall(assembleCsemRHS(&params, sources, dm, grid, &B));
-  PetscCall(assembleCsemLHS(&params, sources, dm, grid, resistivity, &A, &G));
+  PetscCall(assembleCsemRHS(&params, sources, dm, &fem, &B));
+  PetscCall(assembleCsemLHS(&params, sources, dm, grid, &fem, resistivity, &A, &G));
 
   /* End timer for assembly */
   PetscCall(PetscTime(&end_timer));
@@ -208,7 +221,7 @@ int main(int argc, char** argv) {
   /* Start timer for postprocessing */
   PetscCall(PetscTime(&start_timer));
 
-  PetscCall(computeFields(&params, sources, dm, grid, X));
+  PetscCall(computeFields(&params, sources, dm, &fem, X));
 
   /* End timer for postprocessing */
   PetscCall(PetscTime(&end_timer));
@@ -233,7 +246,6 @@ int main(int argc, char** argv) {
 #endif
 
   /* Free memory */
-  PetscCall(DMDestroy(&grid.H1dm));
   PetscCall(DMDestroy(&dm));
   PetscCall(VecDestroy(&resistivity));
   PetscCall(MatDestroy(&G));
@@ -241,6 +253,7 @@ int main(int argc, char** argv) {
   PetscCall(MatDestroy(&B));
   PetscCall(MatDestroy(&X));
   PetscCall(PetscFree(sources.sourceArray));
+  PetscCall(destroyFEMContext(&fem));
 
   /* PETSc finalize*/
   PetscCall(PetscFinalize());

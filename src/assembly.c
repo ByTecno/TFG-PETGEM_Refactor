@@ -67,13 +67,13 @@
  *   is partially implemented and can be extended.
  * - The caller is responsible for managing the lifetime of the returned matrix `B`.
  */
-PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, Mat* B) {
+PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const FEMContext* fem, Mat* B) {
   PetscFunctionBeginUser;
 
   /* Variables declaration */
   Cell cell;
   PetscInt m, M, numDofIndices, *dofIndices;
-  PetscReal **Ni, **NiCurl, **coeffs, **Dx_Ni, **Dy_Ni, **Dz_Ni, *XiEtaZeta;
+  PetscReal **Ni, **NiCurl, **Dx_Ni, **Dy_Ni, **Dz_Ni, *XiEtaZeta;
   PetscReal omega;
   PetscScalar constFactor, *closureRHS;
   PetscSection section;
@@ -105,7 +105,7 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(DMGetLocalSection(dm, &section));
 
   /* Allocate memory for RHS */
-  PetscCall(PetscCalloc1(grid.numDofInCell, &closureRHS));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &closureRHS));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &XiEtaZeta));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Ni));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &NiCurl));
@@ -113,20 +113,12 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Dy_Ni));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Dz_Ni));
   for (PetscInt i = 0; i < NUM_DIMENSIONS; i++) {
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Ni[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &NiCurl[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Dx_Ni[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Dy_Ni[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Dz_Ni[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &Ni[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &NiCurl[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &Dx_Ni[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &Dy_Ni[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &Dz_Ni[i]));
   }
-
-  PetscCall(PetscCalloc1(grid.numDofInCell, &coeffs));
-  for (PetscInt i = 0; i < grid.numDofInCell; i++) {
-    PetscCall(PetscCalloc1(grid.numDofInCell, &coeffs[i]));
-  }
-
-  /* Create the const views for arrays */
-  const PetscReal** coeffs_const = (const PetscReal**)coeffs;
 
   /* Print linear system statistics */
   PetscCall(PetscPrintf(comm, "\n Assembly RHS:\n"));
@@ -184,27 +176,15 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
        * coordinates (reference tetrahedral element) */
       PetscCall(tetrahedronXYZToReference(cell.coordinates, sources.sourceArray[i].position, XiEtaZeta));
 
-      /* Compute basis functions for cellID */
-      switch (params->common.nord) {
-      case 1:
-        /* Compute nedelec coefficients and its derivatives */
-        PetscCall(computeNedelecOrder1Coefficients(params->common.nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
-
-        /* Compute basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctions(params->common.nord, XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
-                                                     coeffs_const, Ni));
-        break;
-      case 2:
-        break;
-      default:
-        break;
-      }
+      /* Compute basis functions */
+      PetscCall(computeNedelecOrder1BasisFunctions(XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
+                                                     (const PetscReal* const*)fem->nedelecCoeffs, Ni));
 
       /* Get closure indices for cellID */
       PetscCall(DMPlexGetClosureIndices(dm, section, section, cellID, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
 
       /* Compute contribution for closure */
-      for (PetscInt j = 0; j < grid.numDofInCell; j++) {
+      for (PetscInt j = 0; j < fem->numDofInCell; j++) {
         closureRHS[j] = 0;
         for (PetscInt k = 0; k < NUM_DIMENSIONS; k++) {
           closureRHS[j] += (Ni[k][j] * sourceVector[k] * cell.orientation[j + 4]);
@@ -252,11 +232,6 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(PetscFree(Dz_Ni));
   PetscCall(PetscFree(XiEtaZeta));
   PetscCall(PetscFree(closureRHS));
-
-  for (PetscInt i = 0; i < grid.numDofInCell; i++) {
-    PetscCall(PetscFree(coeffs[i]));
-  }
-  PetscCall(PetscFree(coeffs));
 
   PetscFunctionReturn(PETSC_SUCCESS);
 }
@@ -308,14 +283,12 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
  * - The discrete gradient matrix `G` is primarily used for PCBDDC preconditioning.
  * - The caller is responsible for destroying matrices `A` and `G` after use.
  */
-PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const Vec resistivity,
+PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const FEMContext* fem, Vec resistivity,
                                Mat* A, Mat* G) {
   PetscFunctionBeginUser;
 
   /* Variables declaration */
   Cell cell;
-  Quadrature3D quadrature_3d;
-  Quadrature1D quadrature_1d;
   PetscInt m, n, M, N, numDofIndices, numH1DofIndices, *dofIndices, *H1dofIndices;
   PetscReal omega, **Me, **Ke, **gradientMatrix;
   PetscScalar constFactor, *closureLHS;
@@ -343,12 +316,12 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(VecSetFromOptions(b));
 
   /* Create discrete gradient matrix */
-  PetscCall(DMCreateGlobalVector(grid.H1dm, &h1v));
+  PetscCall(DMCreateGlobalVector(fem->H1dm, &h1v));
   PetscCall(VecGetSize(b, &M));
   PetscCall(VecGetLocalSize(b, &m));
   PetscCall(VecGetSize(h1v, &N));
   PetscCall(VecGetLocalSize(h1v, &n));
-  PetscCall(DMGetLocalToGlobalMapping(grid.H1dm, &H1mapping));
+  PetscCall(DMGetLocalToGlobalMapping(fem->H1dm, &H1mapping));
   PetscCall(MatCreate(comm, G));
   PetscCall(MatSetSizes(*G, m, n, M, N));
   PetscCall(MatSetType(*G, MATAIJ));
@@ -358,37 +331,23 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
 
   /* Get DM section */
   PetscCall(DMGetLocalSection(dm, &section));
-  PetscCall(DMGetLocalSection(grid.H1dm, &H1section));
+  PetscCall(DMGetLocalSection(fem->H1dm, &H1section));
 
   /* Get the local values of the resistivity components */
   PetscCall(VecGetDM(resistivity, &dmResistivity));
 
-  /* Compute quadrature points (1D and 3D cases) */
-  PetscCall(computeNum3DQuadraturePoints(params->common.nord, &quadrature_3d));
-  PetscCall(computeNum1DQuadraturePoints(params->common.nord, &quadrature_1d));
-
-  PetscCall(PetscCalloc1(quadrature_3d.numPoints, &quadrature_3d.points));
-  PetscCall(PetscCalloc1(quadrature_1d.numPoints, &quadrature_1d.points));
-  for (PetscInt i = 0; i < quadrature_3d.numPoints; i++) {
-    PetscCall(PetscCalloc1(NUM_DIMENSIONS, &quadrature_3d.points[i]));
-  }
-  PetscCall(PetscCalloc1(quadrature_3d.numPoints, &quadrature_3d.weights));
-  PetscCall(PetscCalloc1(quadrature_1d.numPoints, &quadrature_1d.weights));
-  PetscCall(compute3DQuadraturePoints(&quadrature_3d));
-  PetscCall(compute1DQuadraturePoints(&quadrature_1d));
-
   /* Allocate memory for LHS */
-  PetscCall(PetscCalloc1(grid.numDofInCell * PetscMax(grid.numDofInCell, grid.numH1DofInCell), &closureLHS));
-  PetscCall(PetscCalloc1(grid.numDofInCell, &Me));
-  PetscCall(PetscCalloc1(grid.numDofInCell, &Ke));
-  PetscCall(PetscCalloc1(grid.numDofInCell, &gradientMatrix));
-  PetscCall(PetscCalloc1(grid.numDofInCell * grid.numDofInCell, &Me[0]));
-  PetscCall(PetscCalloc1(grid.numDofInCell * grid.numDofInCell, &Ke[0]));
-  PetscCall(PetscCalloc1(grid.numDofInCell * grid.numH1DofInCell, &gradientMatrix[0]));
-  for (PetscInt i = 1; i < grid.numDofInCell; i++) {
-    Me[i] = Me[i - 1] + grid.numDofInCell;
-    Ke[i] = Ke[i - 1] + grid.numDofInCell;
-    gradientMatrix[i] = gradientMatrix[i - 1] + grid.numH1DofInCell;
+  PetscCall(PetscCalloc1(fem->numDofInCell * PetscMax(fem->numDofInCell, fem->numH1DofInCell), &closureLHS));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &Me));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &Ke));
+  PetscCall(PetscCalloc1(fem->numDofInCell, &gradientMatrix));
+  PetscCall(PetscCalloc1(fem->numDofInCell * fem->numDofInCell, &Me[0]));
+  PetscCall(PetscCalloc1(fem->numDofInCell * fem->numDofInCell, &Ke[0]));
+  PetscCall(PetscCalloc1(fem->numDofInCell * fem->numH1DofInCell, &gradientMatrix[0]));
+  for (PetscInt i = 1; i < fem->numDofInCell; i++) {
+    Me[i] = Me[i - 1] + fem->numDofInCell;
+    Ke[i] = Ke[i - 1] + fem->numDofInCell;
+    gradientMatrix[i] = gradientMatrix[i - 1] + fem->numH1DofInCell;
   }
 
   /* Print linear system statistics */
@@ -417,23 +376,23 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
     PetscCall(computeCellOrientation(&cell));
 
     /* Compute mass and stifness matrices for cell i */
-    PetscCall(computeElementalMatrices(params->common.nord, grid.numDofInCell, &cell, &quadrature_3d, Me, Ke));
+    PetscCall(computeElementalMatrices(fem->nord, fem->numDofInCell, &cell, &fem->quadrature_3d, Me, Ke));
 
     /* Compute gradient matrix */
-    PetscCall(computeElementalGradientMatrix(params->common.nord, grid.numDofInCell, grid.numH1DofInCell, &cell, &quadrature_1d, gradientMatrix));
+    PetscCall(computeElementalGradientMatrix(fem->nord, fem->numDofInCell, fem->numH1DofInCell, &cell, &fem->quadrature_1d, gradientMatrix));
 
     /* Check that gradientMatrix is the kernel of Ke */
-    PetscCall(checkDiscreteGradientKernel(Ke[0], gradientMatrix[0], grid.numDofInCell, grid.numH1DofInCell, i));
+    PetscCall(checkDiscreteGradientKernel(Ke[0], gradientMatrix[0], fem->numDofInCell, fem->numH1DofInCell, i));
 
     /* Get closure indices for cell i */
     PetscCall(DMPlexGetClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
-    PetscCall(DMPlexGetClosureIndices(grid.H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
+    PetscCall(DMPlexGetClosureIndices(fem->H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
 
     /* Compute elemental matrix for cell i */
-    PetscCall(PetscArrayzero(closureLHS, grid.numDofInCell * grid.numDofInCell));
-    for (PetscInt j = 0; j < grid.numDofInCell; j++) {
-      for (PetscInt k = 0; k < grid.numDofInCell; k++) {
-        closureLHS[j * grid.numDofInCell + k] = Ke[j][k] - (constFactor * Me[j][k]);
+    PetscCall(PetscArrayzero(closureLHS, fem->numDofInCell * fem->numDofInCell));
+    for (PetscInt j = 0; j < fem->numDofInCell; j++) {
+      for (PetscInt k = 0; k < fem->numDofInCell; k++) {
+        closureLHS[j * fem->numDofInCell + k] = Ke[j][k] - (constFactor * Me[j][k]);
       }
     }
 
@@ -442,11 +401,11 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
 
     /* Insert closure to discrete gradient matrix */
     /* XXX TODO higher order*/
-    if (params->common.nord == 1) {
-      PetscCall(PetscArrayzero(closureLHS, grid.numDofInCell * grid.numH1DofInCell));
-      for (PetscInt j = 0; j < grid.numDofInCell; j++) {
-        for (PetscInt k = 0; k < grid.numH1DofInCell; k++) {
-          closureLHS[j * grid.numH1DofInCell + k] = gradientMatrix[j][k];
+    if (fem->nord == 1) {
+      PetscCall(PetscArrayzero(closureLHS, fem->numDofInCell * fem->numH1DofInCell));
+      for (PetscInt j = 0; j < fem->numDofInCell; j++) {
+        for (PetscInt k = 0; k < fem->numH1DofInCell; k++) {
+          closureLHS[j * fem->numH1DofInCell + k] = gradientMatrix[j][k];
         }
       }
 
@@ -455,7 +414,7 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
 
     /* Restore closure indices for cell i */
     PetscCall(DMPlexRestoreClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
-    PetscCall(DMPlexRestoreClosureIndices(grid.H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
+    PetscCall(DMPlexRestoreClosureIndices(fem->H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
   }
 
   /* Perform global assembly for LHS */
@@ -468,7 +427,7 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
      connectivity information within the solver. Just use
      nonzero dofs */
   /* XXX TODO higher order*/
-  if (params->common.nord == 1) {
+  if (fem->nord == 1) {
     PetscCall(MatFilter(*G, 0, PETSC_TRUE, PETSC_FALSE));
   }
 
@@ -480,14 +439,6 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(MatViewFromOptions(*G, NULL, "-petgem_grad_view"));
 
   /* Free memory */
-  PetscCall(PetscFree(quadrature_3d.weights));
-  PetscCall(PetscFree(quadrature_1d.weights));
-  for (PetscInt i = 0; i < quadrature_3d.numPoints; i++) {
-    PetscCall(PetscFree(quadrature_3d.points[i]));
-  }
-  PetscCall(PetscFree(quadrature_3d.points));
-  PetscCall(PetscFree(quadrature_1d.points));
-
   PetscCall(PetscFree(Me[0]));
   PetscCall(PetscFree(Ke[0]));
   PetscCall(PetscFree(gradientMatrix[0]));

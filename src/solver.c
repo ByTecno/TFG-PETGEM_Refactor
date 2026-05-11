@@ -93,6 +93,8 @@ PetscErrorCode solveCsemSystem(const csemParams* params, const DM dm, const Mat 
 
     PetscCall(KSPGetPC(ksp, &pc));
     PetscCall(PCSetType(pc, PCBDDC));
+
+    /* Use femContext so deliver nord */
     PetscCall(PCBDDCSetDiscreteGradient(pc, G, params->common.nord, 0, PETSC_TRUE, PETSC_TRUE));
   }
   PetscCall(KSPSetFromOptions(ksp));

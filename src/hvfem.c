@@ -2601,21 +2601,18 @@ PetscErrorCode computeNedelecOrder1Coefficients(PetscReal** coeffs, PetscReal** 
  * 5. Free all temporary arrays used for reference computations.
  *
  */
-PetscErrorCode computeNedelecOrder1BasisFunctions(const PetscInt nord, const PetscReal point[NUM_DIMENSIONS],
+PetscErrorCode computeNedelecOrder1BasisFunctions(const PetscReal point[NUM_DIMENSIONS],
                                                   const PetscReal jacobian[NUM_DIMENSIONS][NUM_DIMENSIONS], const PetscReal* const* coeffs,
                                                   PetscReal** Ni) {
   PetscFunctionBeginUser;
 
   /* Variables declaration */
-  PetscInt numDofInCell;
+  PetscInt numDofInCell = 6;
   PetscReal L[4];
   PetscReal rref[NUM_DIMENSIONS];
   PetscReal jacobianReferenceCell[NUM_DIMENSIONS * NUM_DIMENSIONS], invJacobianReferenceCell[NUM_DIMENSIONS * NUM_DIMENSIONS];
   PetscReal **Ni_Reference, **Ni_ReferenceTmp;
   PetscReal dotResult;
-
-  /* Compute number of dofs per cell */
-  numDofInCell = nord * (nord + 2) * (nord + 3) / 2;
 
   /* Variables that depends on nord */
   PetscReal aux_x[numDofInCell], aux_y[numDofInCell], aux_z[numDofInCell];
@@ -2756,22 +2753,19 @@ PetscErrorCode computeNedelecOrder1BasisFunctions(const PetscInt nord, const Pet
  *       For higher-order extensions, the symbolic matrices and derivative handling
  *       would need to be generalized.
  */
-PetscErrorCode computeNedelecOrder1BasisFunctionCurls(const PetscInt nord, const PetscReal* const* Dx_Ni, const PetscReal* const* Dy_Ni,
+PetscErrorCode computeNedelecOrder1BasisFunctionCurls(const PetscReal* const* Dx_Ni, const PetscReal* const* Dy_Ni,
                                                       const PetscReal* const* Dz_Ni,
                                                       const PetscReal jacobian[NUM_DIMENSIONS][NUM_DIMENSIONS], const PetscReal detJacobian,
                                                       PetscReal** NiCurl) {
   PetscFunctionBeginUser;
 
   /* Variables declaration */
-  PetscInt numDofInCell;
+  PetscInt numDofInCell = 6;
   PetscReal A[NUM_DIMENSIONS][NUM_DIMENSIONS] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {0.0, -1.0, 0.0}};
 
   PetscReal B[NUM_DIMENSIONS][NUM_DIMENSIONS] = {{0.0, 0.0, -1.0}, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}};
 
   PetscReal C[NUM_DIMENSIONS][NUM_DIMENSIONS] = {{0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
-
-  /* Compute number of dofs per cell */
-  numDofInCell = nord * (nord + 2) * (nord + 3) / 2;
 
   /* Variables that depends on nord */
   PetscReal curlReferenceCell[NUM_DIMENSIONS][numDofInCell];
@@ -2933,7 +2927,7 @@ PetscErrorCode computeElementalMatrices(const PetscInt nord, const PetscInt numD
     }
 
     /* Compute nedelec coefficients and its derivatives */
-    PetscCall(computeNedelecOrder1Coefficients(nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
+    PetscCall(computeNedelecOrder1Coefficients(coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
 
     /* Compute basis functions for all gauss points */
     for (PetscInt i = 0; i < quadrature->numPoints; ++i) {
@@ -2951,7 +2945,7 @@ PetscErrorCode computeElementalMatrices(const PetscInt nord, const PetscInt numD
 
       /* Compute basis functions for point i (this function
        * returns the basis function in the real cell) */
-      PetscCall(computeNedelecOrder1BasisFunctions(nord, iPoint, cell->jacobian, coeffs_const, Ni));
+      PetscCall(computeNedelecOrder1BasisFunctions(iPoint, cell->jacobian, coeffs_const, Ni));
 
       /* Perform mass matrix integral */
       for (PetscInt j = 0; j < numDofInCell; j++) {
@@ -2984,7 +2978,7 @@ PetscErrorCode computeElementalMatrices(const PetscInt nord, const PetscInt numD
 
       /* Compute curl basis functions */
       PetscCall(
-          computeNedelecOrder1BasisFunctionCurls(nord, Dx_Ni_const, Dy_Ni_const, Dz_Ni_const, cell->jacobian, cell->detJacobian, NiCurl));
+          computeNedelecOrder1BasisFunctionCurls(Dx_Ni_const, Dy_Ni_const, Dz_Ni_const, cell->jacobian, cell->detJacobian, NiCurl));
 
       /* Perform stiffness matrix integral */
       for (PetscInt j = 0; j < numDofInCell; j++) {
@@ -3452,8 +3446,8 @@ PetscErrorCode setupFEMContext(const csemParams* params, DM dm, FEMContext* fem)
   fem->numDofInVertex = 0;
   fem->numDofInEdge = fem->nord;
   fem->numDofInFace = fem->nord * (fem->nord - 1);
-  fem->numDofInVolume = fem->common.nord * (fem->common.nord - 1) * (fem->common.nord - 2) / 2;
-  fem->numDofInCell = fem->common.nord * (fem->common.nord + 2) * (fem->common.nord + 3) / 2;
+  fem->numDofInVolume = fem->nord * (fem->nord - 1) * (fem->nord - 2) / 2;
+  fem->numDofInCell = fem->nord * (fem->nord + 2) * (fem->nord + 3) / 2;
   fem->numH1DofInCell = 4;
 
   /* DM for H1 conforming space, depends on nord*/
@@ -3485,7 +3479,7 @@ PetscErrorCode setupFEMContext(const csemParams* params, DM dm, FEMContext* fem)
   PetscCall(PetscCalloc1(fem->quadrature_1d.numPoints, &fem->quadrature_1d.weights));
   PetscCall(compute1DQuadraturePoints(&fem->quadrature_1d));
 
-  /* Allocate memory for LHS */
+  /* Allocate Nedelec coefficients */
   PetscCall(PetscCalloc1(fem->numDofInCell, &fem->nedelecCoeffs));
   PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dx_Ni));
   PetscCall(PetscCalloc1(fem->numDofInCell, &fem->Dy_Ni));

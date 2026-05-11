@@ -18,12 +18,13 @@
 
 #include "grid.h"
 #include "inputs.h"
+#include "hvfem.h"
 #include "transmitter.h"
 #include <petsc.h>
 
-PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, Mat* B);
+PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const FEMContext* fem, Mat* B);
 
-PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const Vec resistivity,
+PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const FEMContext* fem, const Vec resistivity,
                                Mat* A, Mat* G);
 
 #endif

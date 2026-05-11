@@ -212,10 +212,10 @@ PetscErrorCode setupGrid(const csemParams* params, DM* dm, Grid* grid) {
      perform local mesh traversals   */
   /* Compute DOFs for PETGEM basis functions at vertex,
    * edges, faces, and volume */
-  numDofInVertex = 0;
-  numDofInEdge = params->common.nord;
-  numDofInFace = params->common.nord * (params->common.nord - 1);
-  numDofInVolume = params->common.nord * (params->common.nord - 1) * (params->common.nord - 2) / 2;
+  PetscInt numDofInVertex = 0;
+  PetscInt numDofInEdge = params->common.nord;
+  PetscInt numDofInFace = params->common.nord * (params->common.nord - 1);
+  PetscInt numDofInVolume = params->common.nord * (params->common.nord - 1) * (params->common.nord - 2) / 2;
   PetscInt numDof[4] = {numDofInVertex, numDofInEdge, numDofInFace, numDofInVolume};
 
   /* Get the IS for boundaries */

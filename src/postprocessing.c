@@ -75,12 +75,12 @@
  *   is constructed using the output directory, base filename, and source index.
  *
  */
-PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sources, const DM dm, const Grid grid, const Mat X) {
+PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sources, const DM dm, const FEMContext* fem,  Mat X) {
   PetscFunctionBeginUser;
 
   /* Variable declarations */
   Cell cell;
-  PetscReal *XiEtaZeta, **Ni, **NiCurl, **coeffs, **Dx_Ni, **Dy_Ni, **Dz_Ni;
+  PetscReal *XiEtaZeta, **Ni, **NiCurl;
   PetscReal realReceiverCoords[NUM_DIMENSIONS];
   PetscReal omega;
   PetscScalar* closureReceiver;
@@ -88,7 +88,7 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
   PetscScalar constFactor;
   PetscInt cellID, globalSizeReceivers, numGlobalReceivers;
   PetscInt numReceiversFoundGlobal, numReceiversFoundLocal;
-  PetscInt closureSizeReceiver = grid.numDofInCell;
+  PetscInt closureSizeReceiver = fem->numDofInCell;
   PetscInt day, year;
   PetscInt month = 0;
   PetscBool flag;
@@ -156,31 +156,15 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
   PetscCall(VecCreateMPI(comm, numReceiversFoundLocal, PETSC_DECIDE, &Hz));
 
   /* Allocate memory */
-  PetscCall(PetscMalloc1(grid.numDofInCell, &closureReceiver));
+  PetscCall(PetscMalloc1(fem->numDofInCell, &closureReceiver));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &XiEtaZeta));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Ni));
   PetscCall(PetscCalloc1(NUM_DIMENSIONS, &NiCurl));
-  PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Dx_Ni));
-  PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Dy_Ni));
-  PetscCall(PetscCalloc1(NUM_DIMENSIONS, &Dz_Ni));
   for (PetscInt i = 0; i < NUM_DIMENSIONS; i++) {
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Ni[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &NiCurl[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Dx_Ni[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Dy_Ni[i]));
-    PetscCall(PetscCalloc1(grid.numDofInCell, &Dz_Ni[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &Ni[i]));
+    PetscCall(PetscCalloc1(fem->numDofInCell, &NiCurl[i]));
   }
 
-  PetscCall(PetscCalloc1(grid.numDofInCell, &coeffs));
-  for (PetscInt i = 0; i < grid.numDofInCell; i++) {
-    PetscCall(PetscCalloc1(grid.numDofInCell, &coeffs[i]));
-  }
-
-  /* Create the const views for arrays */
-  const PetscReal** coeffs_const = (const PetscReal**)coeffs;
-  const PetscReal** Dx_Ni_const = (const PetscReal**)Dx_Ni;
-  const PetscReal** Dy_Ni_const = (const PetscReal**)Dy_Ni;
-  const PetscReal** Dz_Ni_const = (const PetscReal**)Dz_Ni;
 
   /* Get local vector */
   PetscCall(DMGetLocalVector(dm, &xLocal));
@@ -244,18 +228,14 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
       PetscCall(tetrahedronXYZToReference(cell.coordinates, realReceiverCoords, XiEtaZeta));
 
       /* Compute basis functions */
-      switch (params->common.nord) {
+      switch (fem->nord) {
       case 1:
-        /* Compute nedelec coefficients and its derivatives
-         */
-        PetscCall(computeNedelecOrder1Coefficients(params->common.nord, coeffs, Dx_Ni, Dy_Ni, Dz_Ni));
-
         /* Compute basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctions(params->common.nord, XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
-                                                     coeffs_const, Ni));
+        PetscCall(computeNedelecOrder1BasisFunctions(XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
+                                                     (const PetscReal* const*)fem->nedelecCoeffs, Ni));
 
         /* Compute curl basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctionCurls(params->common.nord, Dx_Ni_const, Dy_Ni_const, Dz_Ni_const,
+        PetscCall(computeNedelecOrder1BasisFunctionCurls((const PetscReal* const*)fem->Dx_Ni, (const PetscReal* const*)fem->Dy_Ni, (const PetscReal* const*)fem->Dz_Ni,
                                                          (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian, cell.detJacobian, NiCurl));
 
         break;
@@ -274,7 +254,7 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
       }
 
       /* Interpolate fields at receiver i */
-      for (PetscInt k = 0; k < grid.numDofInCell; k++) {
+      for (PetscInt k = 0; k < fem->numDofInCell; k++) {
         tmpFields[0] += (Ni[0][k] * closureReceiver[k] * cell.orientation[4 + k]);     /* Ex */
         tmpFields[1] += (Ni[1][k] * closureReceiver[k] * cell.orientation[4 + k]);     /* Ey */
         tmpFields[2] += (Ni[2][k] * closureReceiver[k] * cell.orientation[4 + k]);     /* Ez */
@@ -426,15 +406,9 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
   for (PetscInt i = 0; i < NUM_DIMENSIONS; i++) {
     PetscCall(PetscFree(NiCurl[i]));
     PetscCall(PetscFree(Ni[i]));
-    PetscCall(PetscFree(Dx_Ni[i]));
-    PetscCall(PetscFree(Dy_Ni[i]));
-    PetscCall(PetscFree(Dz_Ni[i]));
   }
   PetscCall(PetscFree(Ni));
   PetscCall(PetscFree(NiCurl));
-  PetscCall(PetscFree(Dx_Ni));
-  PetscCall(PetscFree(Dy_Ni));
-  PetscCall(PetscFree(Dz_Ni));
   PetscCall(PetscFree(closureReceiver));
   PetscCall(PetscFree(XiEtaZeta));
   PetscCall(VecDestroy(&receivers));
@@ -444,11 +418,6 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
   PetscCall(VecDestroy(&Hx));
   PetscCall(VecDestroy(&Hy));
   PetscCall(VecDestroy(&Hz));
-
-  for (PetscInt i = 0; i < grid.numDofInCell; i++) {
-    PetscCall(PetscFree(coeffs[i]));
-  }
-  PetscCall(PetscFree(coeffs));
 
   PetscFunctionReturn(PETSC_SUCCESS);
 }
