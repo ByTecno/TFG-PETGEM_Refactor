@@ -13,14 +13,10 @@ else
 endif
 
 # Target names
-FM_TARGET := build/fm.csem
-IM_TARGET := build/im.csem
+TARGET := build/petgem
 ifeq ($(USE_EXTRAE),1)
-    FM_TARGET := build/fm.csem.extrae
-    IM_TARGET := build/im.csem.extrae
+    TARGET := build/petgem.extrae
 endif
-
-TARGET := $(FM_TARGET) $(IM_TARGET)
 
 # -----------------------------------------------------------------------------
 # Build all targets by default
@@ -63,7 +59,10 @@ I_CFLAGS := -Iinclude
 # -----------------------------------------------------------------------------
 # Source files
 # -----------------------------------------------------------------------------
-SHARED_SRCS := src/common.c \
+PETGEM_SRCS := src/petgem.c \
+               src/modes.c \
+               src/forward.c \
+               src/common.c \
                src/inputs.c \
                src/transmitter.c \
                src/grid.c \
@@ -73,22 +72,13 @@ SHARED_SRCS := src/common.c \
                src/solver.c \
                src/postprocessing.c
 
-# Kernel-specific sources
-FM_SRCS := src/fm_csem.c $(SHARED_SRCS)
-IM_SRCS := src/im_csem.c $(SHARED_SRCS)
-
 # Object files
-FM_OBJS := $(patsubst src/%.c,$(OBJDIR)/%.o,$(FM_SRCS))
-IM_OBJS := $(patsubst src/%.c,$(OBJDIR)/%.o,$(IM_SRCS))
+PETGEM_OBJS := $(patsubst src/%.c,$(OBJDIR)/%.o,$(PETGEM_SRCS))
 
 # -----------------------------------------------------------------------------
-# Build rules for each kernel
+# Build rule for the unified petgem binary
 # -----------------------------------------------------------------------------
-$(FM_TARGET): $(FM_OBJS) | build
-	@echo "[LD] $@"
-	@$(CLINKER) $^ -o $@ $(EXTRA_LDFLAGS) $(PETSC_LIB)
-
-$(IM_TARGET): $(IM_OBJS) | build
+$(TARGET): $(PETGEM_OBJS) | build
 	@echo "[LD] $@"
 	@$(CLINKER) $^ -o $@ $(EXTRA_LDFLAGS) $(PETSC_LIB)
 
