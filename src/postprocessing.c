@@ -228,22 +228,12 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
       PetscCall(tetrahedronXYZToReference(cell.coordinates, realReceiverCoords, XiEtaZeta));
 
       /* Compute basis functions */
-      switch (fem->nord) {
-      case 1:
-        /* Compute basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctions(XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
-                                                     (const PetscReal* const*)fem->nedelecCoeffs, Ni));
+      PetscCall(fem->ops.computeBasisFunctions(XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
+                                                   (const PetscReal* const*)fem->nedelecCoeffs, Ni));
 
-        /* Compute curl basis functions */
-        PetscCall(computeNedelecOrder1BasisFunctionCurls((const PetscReal* const*)fem->Dx_Ni, (const PetscReal* const*)fem->Dy_Ni, (const PetscReal* const*)fem->Dz_Ni,
-                                                         (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian, cell.detJacobian, NiCurl));
-
-        break;
-      case 2:
-        break;
-      default:
-        break;
-      }
+      /* Compute curl basis functions */
+      PetscCall(fem->ops.computeBasisCurls((const PetscReal* const*)fem->Dx_Ni, (const PetscReal* const*)fem->Dy_Ni, (const PetscReal* const*)fem->Dz_Ni,
+                                                 (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian, cell.detJacobian, NiCurl));
 
       /* Get clousure for receiverInCell */
       PetscCall(DMPlexVecGetClosure(dm, section, xLocal, cellID, &closureSizeReceiver, &closureReceiver));

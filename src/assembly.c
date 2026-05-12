@@ -177,7 +177,7 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
       PetscCall(tetrahedronXYZToReference(cell.coordinates, sources.sourceArray[i].position, XiEtaZeta));
 
       /* Compute basis functions */
-      PetscCall(computeNedelecOrder1BasisFunctions(XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
+      PetscCall(fem->ops.computeBasisFunctions(XiEtaZeta, (const PetscReal(*)[NUM_DIMENSIONS])cell.jacobian,
                                                      (const PetscReal* const*)fem->nedelecCoeffs, Ni));
 
       /* Get closure indices for cellID */
@@ -376,10 +376,10 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
     PetscCall(computeCellOrientation(&cell));
 
     /* Compute mass and stifness matrices for cell i */
-    PetscCall(computeElementalMatrices(fem->nord, fem->numDofInCell, &cell, &fem->quadrature_3d, Me, Ke));
+    PetscCall(computeElementalMatrices(fem, fem->numDofInCell, &cell, &fem->quadrature_3d, Me, Ke));
 
     /* Compute gradient matrix */
-    PetscCall(computeElementalGradientMatrix(fem->nord, fem->numDofInCell, fem->numH1DofInCell, &cell, &fem->quadrature_1d, gradientMatrix));
+    PetscCall(computeElementalGradientMatrix(fem, fem->numDofInCell, fem->numH1DofInCell, &cell, &fem->quadrature_1d, gradientMatrix));
 
     /* Check that gradientMatrix is the kernel of Ke */
     PetscCall(checkDiscreteGradientKernel(Ke[0], gradientMatrix[0], fem->numDofInCell, fem->numH1DofInCell, i));
@@ -399,18 +399,11 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
     /* Add closure to matrix */
     PetscCall(MatSetValuesLocal(*A, numDofIndices, dofIndices, numDofIndices, dofIndices, closureLHS, ADD_VALUES));
 
-    /* Insert closure to discrete gradient matrix */
-    /* XXX TODO higher order*/
-    if (fem->nord == 1) {
-      PetscCall(PetscArrayzero(closureLHS, fem->numDofInCell * fem->numH1DofInCell));
-      for (PetscInt j = 0; j < fem->numDofInCell; j++) {
-        for (PetscInt k = 0; k < fem->numH1DofInCell; k++) {
-          closureLHS[j * fem->numH1DofInCell + k] = gradientMatrix[j][k];
-        }
-      }
-
-      PetscCall(MatSetValuesLocal(*G, numDofIndices, dofIndices, numH1DofIndices, H1dofIndices, closureLHS, INSERT_VALUES));
-    }
+    /* Insert closure to discrete gradient matrix (order-specific via dispatch) */
+    PetscCall(fem->ops.insertGradientClosure(fem->numDofInCell, fem->numH1DofInCell,
+                                             gradientMatrix, closureLHS, *G,
+                                             numDofIndices, dofIndices,
+                                             numH1DofIndices, H1dofIndices));
 
     /* Restore closure indices for cell i */
     PetscCall(DMPlexRestoreClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
@@ -424,12 +417,9 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(MatAssemblyEnd(*G, MAT_FINAL_ASSEMBLY));
 
   /* The discrete gradient matrix is used to compute mesh
-     connectivity information within the solver. Just use
-     nonzero dofs */
-  /* XXX TODO higher order*/
-  if (fem->nord == 1) {
-    PetscCall(MatFilter(*G, 0, PETSC_TRUE, PETSC_FALSE));
-  }
+     connectivity information within the solver. Order-specific
+     finalization (e.g. drop zero entries) via dispatch. */
+  PetscCall(fem->ops.finalizeGradientMatrix(*G));
 
   /* End of assembly */
   PetscCall(PetscPrintf(comm, "   Assembly process    = Finished\n"));
