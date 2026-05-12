@@ -232,6 +232,113 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
 }
 
 /**
+ * @brief Per-cell element loop shared by all assembly modes.
+ *
+ * Walks the local cells once, computing per-cell mass (Me), stiffness (Ke)
+ * and gradient matrices, and dispatches the mode-dependent insertion into
+ * the global system matrices. Everything except the system-matrix insertion
+ * is mode-agnostic, so any change to the per-cell pipeline is reflected in
+ * both modes automatically.
+ *
+ * @param[in]  mode             ASSEMBLY_COMBINED (forward) or ASSEMBLY_SPLIT (inverse).
+ * @param[in]  sources          Source set; only constFactor is read.
+ * @param[in]  dm               H(curl) DMPlex with the mesh topology.
+ * @param[in]  grid             Mesh ranges; only cellStart/cellEnd are read.
+ * @param[in]  fem              FEM context (DOF counts, ops dispatch, H1 DM).
+ * @param[in]  resistivity      Per-cell resistivity Vec.
+ * @param[out] A                COMBINED: target system matrix. SPLIT: ignored.
+ * @param[out] M                SPLIT: target mass matrix. COMBINED: ignored.
+ * @param[out] K                SPLIT: target stiffness matrix. COMBINED: ignored.
+ * @param[out] G                Discrete gradient matrix (built in both modes).
+ * @param[in]  Me,Ke            Pre-allocated work matrices (numDofInCell x numDofInCell).
+ * @param[in]  gradientMatrix   Pre-allocated work matrix (numDofInCell x numH1DofInCell).
+ * @param[in]  closureLHS       Pre-allocated scratch buffer for closure values.
+ */
+static PetscErrorCode assembleElementLoop(const AssemblyMode mode, const CsemSourceSet sources, const DM dm, const Grid grid,
+                                          const FEMContext* fem, const Vec resistivity, Mat A, Mat M, Mat K, Mat G,
+                                          PetscReal** Me, PetscReal** Ke, PetscReal** gradientMatrix, PetscScalar* closureLHS) {
+  PetscFunctionBeginUser;
+
+  Cell cell;
+  PetscInt numDofIndices, numH1DofIndices, *dofIndices, *H1dofIndices;
+  PetscSection section, H1section;
+  DM dmResistivity;
+
+  /* Get DM section */
+  PetscCall(DMGetLocalSection(dm, &section));
+  PetscCall(DMGetLocalSection(fem->H1dm, &H1section));
+
+  /* Get the local values of the resistivity components */
+  PetscCall(VecGetDM(resistivity, &dmResistivity));
+
+  /* Perform finite element assembly for LHS */
+  for (PetscInt i = grid.cellStart; i < grid.cellEnd; ++i) {
+
+    /* Get vertices coordinates for cell i */
+    PetscCall(extractCellCoordinates(dm, i, &cell));
+
+    /* Compute jacobian, inverse jacobian and jacobian
+     * determinand for cell i */
+    PetscCall(computeCellJacobian(&cell));
+
+    /* Get resistivity for cell i */
+    PetscCall(extractCellResistivity(dmResistivity, resistivity, i, &cell));
+
+    /* Get transitive clousure for cell i */
+    PetscCall(extractCellClousure(dm, i, &cell));
+
+    /* Compute cell orientation */
+    PetscCall(computeCellOrientation(&cell));
+
+    /* Compute mass and stifness matrices for cell i */
+    PetscCall(computeElementalMatrices(fem, fem->numDofInCell, &cell, &fem->quadrature_3d, Me, Ke));
+
+    /* Compute gradient matrix */
+    PetscCall(computeElementalGradientMatrix(fem, fem->numDofInCell, fem->numH1DofInCell, &cell, &fem->quadrature_1d, gradientMatrix));
+
+    /* Check that gradientMatrix is the kernel of Ke */
+    PetscCall(checkDiscreteGradientKernel(Ke[0], gradientMatrix[0], fem->numDofInCell, fem->numH1DofInCell, i));
+
+    /* Get closure indices for cell i */
+    PetscCall(DMPlexGetClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
+    PetscCall(DMPlexGetClosureIndices(fem->H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
+
+    /* Mode-dependent insertion of the LHS contribution */
+    switch (mode) {
+    case ASSEMBLY_COMBINED: {
+      /* Compute elemental matrix for cell i: A = Ke - constFactor * Me */
+      PetscCall(PetscArrayzero(closureLHS, fem->numDofInCell * fem->numDofInCell));
+      for (PetscInt j = 0; j < fem->numDofInCell; j++) {
+        for (PetscInt k = 0; k < fem->numDofInCell; k++) {
+          closureLHS[j * fem->numDofInCell + k] = Ke[j][k] - (sources.constFactor * Me[j][k]);
+        }
+      }
+
+      /* Add closure to matrix */
+      PetscCall(MatSetValuesLocal(A, numDofIndices, dofIndices, numDofIndices, dofIndices, closureLHS, ADD_VALUES));
+      break;
+    }
+    case ASSEMBLY_SPLIT: {
+      (void)M; (void)K;
+      SETERRQ(PetscObjectComm((PetscObject)dm), PETSC_ERR_SUP, "ASSEMBLY_SPLIT mode not yet implemented");
+    }
+    }
+
+    /* Insert closure to discrete gradient matrix (order-specific via dispatch) */
+    PetscCall(fem->ops.insertGradientClosure(fem->numDofInCell, fem->numH1DofInCell,
+                                             gradientMatrix, closureLHS, G,
+                                             numDofIndices, dofIndices,
+                                             numH1DofIndices, H1dofIndices));
+
+    /* Restore closure indices for cell i */
+    PetscCall(DMPlexRestoreClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
+    PetscCall(DMPlexRestoreClosureIndices(fem->H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
+  }
+
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+/**
  * @brief Assembles the left-hand side (LHS) matrix and discrete gradient for the CSEM system.
  *
  * Constructs the global system matrix `A` and the discrete gradient matrix `G`
@@ -283,12 +390,9 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   PetscFunctionBeginUser;
 
   /* Variables declaration */
-  Cell cell;
-  PetscInt m, n, M, N, numDofIndices, numH1DofIndices, *dofIndices, *H1dofIndices;
+  PetscInt m, n, M, N;
   PetscReal **Me, **Ke, **gradientMatrix;
   PetscScalar *closureLHS;
-  PetscSection section, H1section;
-  DM dmResistivity;
   Vec b, h1v;
   ISLocalToGlobalMapping mapping, H1mapping;
   MPI_Comm comm = PetscObjectComm((PetscObject)dm);
@@ -320,13 +424,6 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(VecDestroy(&h1v));
   PetscCall(VecDestroy(&b));
 
-  /* Get DM section */
-  PetscCall(DMGetLocalSection(dm, &section));
-  PetscCall(DMGetLocalSection(fem->H1dm, &H1section));
-
-  /* Get the local values of the resistivity components */
-  PetscCall(VecGetDM(resistivity, &dmResistivity));
-
   /* Allocate memory for LHS */
   PetscCall(PetscCalloc1(fem->numDofInCell * PetscMax(fem->numDofInCell, fem->numH1DofInCell), &closureLHS));
   PetscCall(PetscCalloc1(fem->numDofInCell, &Me));
@@ -347,59 +444,10 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(PetscPrintf(comm, "   Matrix size         = %" PetscInt_FMT " x %" PetscInt_FMT "\n", M, M));
   PetscCall(PetscPrintf(comm, "   Assembly process    = Initiated\n"));
 
-  /* Perform finite element assembly for LHS */
-  for (PetscInt i = grid.cellStart; i < grid.cellEnd; ++i) {
-
-    /* Get vertices coordinates for cell i */
-    PetscCall(extractCellCoordinates(dm, i, &cell));
-
-    /* Compute jacobian, inverse jacobian and jacobian
-     * determinand for cell i */
-    PetscCall(computeCellJacobian(&cell));
-
-    /* Get resistivity for cell i */
-    PetscCall(extractCellResistivity(dmResistivity, resistivity, i, &cell));
-
-    /* Get transitive clousure for cell i */
-    PetscCall(extractCellClousure(dm, i, &cell));
-
-    /* Compute cell orientation */
-    PetscCall(computeCellOrientation(&cell));
-
-    /* Compute mass and stifness matrices for cell i */
-    PetscCall(computeElementalMatrices(fem, fem->numDofInCell, &cell, &fem->quadrature_3d, Me, Ke));
-
-    /* Compute gradient matrix */
-    PetscCall(computeElementalGradientMatrix(fem, fem->numDofInCell, fem->numH1DofInCell, &cell, &fem->quadrature_1d, gradientMatrix));
-
-    /* Check that gradientMatrix is the kernel of Ke */
-    PetscCall(checkDiscreteGradientKernel(Ke[0], gradientMatrix[0], fem->numDofInCell, fem->numH1DofInCell, i));
-
-    /* Get closure indices for cell i */
-    PetscCall(DMPlexGetClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
-    PetscCall(DMPlexGetClosureIndices(fem->H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
-
-    /* Compute elemental matrix for cell i */
-    PetscCall(PetscArrayzero(closureLHS, fem->numDofInCell * fem->numDofInCell));
-    for (PetscInt j = 0; j < fem->numDofInCell; j++) {
-      for (PetscInt k = 0; k < fem->numDofInCell; k++) {
-        closureLHS[j * fem->numDofInCell + k] = Ke[j][k] - (sources.constFactor * Me[j][k]);
-      }
-    }
-
-    /* Add closure to matrix */
-    PetscCall(MatSetValuesLocal(*A, numDofIndices, dofIndices, numDofIndices, dofIndices, closureLHS, ADD_VALUES));
-
-    /* Insert closure to discrete gradient matrix (order-specific via dispatch) */
-    PetscCall(fem->ops.insertGradientClosure(fem->numDofInCell, fem->numH1DofInCell,
-                                             gradientMatrix, closureLHS, *G,
-                                             numDofIndices, dofIndices,
-                                             numH1DofIndices, H1dofIndices));
-
-    /* Restore closure indices for cell i */
-    PetscCall(DMPlexRestoreClosureIndices(dm, section, section, i, PETSC_TRUE, &numDofIndices, &dofIndices, NULL, NULL));
-    PetscCall(DMPlexRestoreClosureIndices(fem->H1dm, H1section, H1section, i, PETSC_TRUE, &numH1DofIndices, &H1dofIndices, NULL, NULL));
-  }
+  /* Per-cell assembly (forward mode: A = K - constFactor * M) */
+  PetscCall(assembleElementLoop(ASSEMBLY_COMBINED, sources, dm, grid, fem, resistivity,
+                                *A, NULL, NULL, *G,
+                                Me, Ke, gradientMatrix, closureLHS));
 
   /* Perform global assembly for LHS */
   PetscCall(MatAssemblyBegin(*A, MAT_FINAL_ASSEMBLY));
