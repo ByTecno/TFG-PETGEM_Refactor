@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
   csemParams params;
   FEMContext fem;
   Grid grid;
-  CsemSourceSet sources = {0, 0, NULL};
+  CsemSourceSet sources = {0};
   PetscLogDouble timers[7];
   PetscLogDouble start_timer, end_timer;
 

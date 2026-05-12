@@ -74,17 +74,12 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
   Cell cell;
   PetscInt m, M, numDofIndices, *dofIndices;
   PetscReal **Ni, **NiCurl, **Dx_Ni, **Dy_Ni, **Dz_Ni, *XiEtaZeta;
-  PetscReal omega;
-  PetscScalar constFactor, *closureRHS;
+  PetscScalar *closureRHS;
   PetscSection section;
   Vec b;
   VecType vtype;
   ISLocalToGlobalMapping mapping;
   MPI_Comm comm = PetscObjectComm((PetscObject)dm);
-
-  /* Compute constant */
-  omega = sources.freq * 2.0 * PETSC_PI;
-  constFactor = (0.0 + 1.0 * PETSC_i) * (omega * MU);
 
   /* Create vector to store one right-hand side */
   PetscCall(DMCreateGlobalVector(dm, &b));
@@ -212,7 +207,7 @@ PetscErrorCode assembleCsemRHS(const csemParams* params, const CsemSourceSet sou
   PetscCall(VecDestroy(&b));
 
   /* Apply constant factor */
-  PetscCall(MatScale(*B, constFactor));
+  PetscCall(MatScale(*B, sources.constFactor));
 
   /* Print message */
   PetscCall(PetscPrintf(comm, "   Assembly process    = Finished\n"));
@@ -290,17 +285,13 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
   /* Variables declaration */
   Cell cell;
   PetscInt m, n, M, N, numDofIndices, numH1DofIndices, *dofIndices, *H1dofIndices;
-  PetscReal omega, **Me, **Ke, **gradientMatrix;
-  PetscScalar constFactor, *closureLHS;
+  PetscReal **Me, **Ke, **gradientMatrix;
+  PetscScalar *closureLHS;
   PetscSection section, H1section;
   DM dmResistivity;
   Vec b, h1v;
   ISLocalToGlobalMapping mapping, H1mapping;
   MPI_Comm comm = PetscObjectComm((PetscObject)dm);
-
-  /* Compute constant */
-  omega = sources.freq * 2.0 * PETSC_PI;
-  constFactor = (0.0 + 1.0 * PETSC_i) * (omega * MU);
 
   /* Create linear system matrix */
   PetscCall(DMSetAdjacency(dm, 0, PETSC_FALSE, PETSC_TRUE));
@@ -392,7 +383,7 @@ PetscErrorCode assembleCsemLHS(const csemParams* params, const CsemSourceSet sou
     PetscCall(PetscArrayzero(closureLHS, fem->numDofInCell * fem->numDofInCell));
     for (PetscInt j = 0; j < fem->numDofInCell; j++) {
       for (PetscInt k = 0; k < fem->numDofInCell; k++) {
-        closureLHS[j * fem->numDofInCell + k] = Ke[j][k] - (constFactor * Me[j][k]);
+        closureLHS[j * fem->numDofInCell + k] = Ke[j][k] - (sources.constFactor * Me[j][k]);
       }
     }
 

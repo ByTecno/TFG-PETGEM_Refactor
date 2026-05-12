@@ -22,6 +22,7 @@
 #include <petscsys.h>
 
 /* PETGEM functions */
+#include "constants.h"
 #include "transmitter.h"
 
 /**
@@ -101,6 +102,10 @@ PetscErrorCode setupCsemSource(const csemParams* params, CsemSourceSet* sources)
              "Error parsing source frequency from source "
              "file %s.\n",
              params->common.sourceFilename);
+
+  /* Precompute frequency-derived factors used in assembly and post-processing */
+  sources->omega = sources->freq * 2.0 * PETSC_PI;
+  sources->constFactor = (0.0 + 1.0 * PETSC_i) * (sources->omega * MU);
 
   /* Count number of source lines */
   filePos = ftell(inputFile); /* save current position

@@ -82,10 +82,8 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
   Cell cell;
   PetscReal *XiEtaZeta, **Ni, **NiCurl;
   PetscReal realReceiverCoords[NUM_DIMENSIONS];
-  PetscReal omega;
   PetscScalar* closureReceiver;
   PetscScalar tmpFields[6];
-  PetscScalar constFactor;
   PetscInt cellID, globalSizeReceivers, numGlobalReceivers;
   PetscInt numReceiversFoundGlobal, numReceiversFoundLocal;
   PetscInt closureSizeReceiver = fem->numDofInCell;
@@ -106,10 +104,6 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
 
   PetscMPIInt rank;
   MPI_Comm comm = PetscObjectComm((PetscObject)dm);
-
-  /* Compute constant */
-  omega = sources.freq * 2.0 * PETSC_PI;
-  constFactor = (0.0 + 1.0 * PETSC_i) * (omega * MU);
 
   /* Load receiver data (sequential) */
   PetscCall(VecCreate(PETSC_COMM_SELF, &receivers));
@@ -254,9 +248,9 @@ PetscErrorCode computeFields(const csemParams* params, const CsemSourceSet sourc
       }
 
       /* Following Maxwell equations, compute H fields */
-      tmpFields[3] /= constFactor;
-      tmpFields[4] /= constFactor;
-      tmpFields[5] /= constFactor;
+      tmpFields[3] /= sources.constFactor;
+      tmpFields[4] /= sources.constFactor;
+      tmpFields[5] /= sources.constFactor;
 
       /* Set values to output vectors */
       PetscCall(VecSetValue(Ex, ridx, tmpFields[0], INSERT_VALUES));

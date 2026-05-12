@@ -29,6 +29,8 @@ typedef struct {
 
 typedef struct {
   PetscReal freq;          /* Frequency                 */
+  PetscReal omega;         /* Angular frequency: 2 * pi * freq */
+  PetscScalar constFactor; /* i * omega * mu (precomputed) */
   PetscInt numSources;     /* Total number of transmitters */
   CsemSource* sourceArray; /* Array of sources */
 } CsemSourceSet;
