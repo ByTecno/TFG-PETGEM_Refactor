@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
   PetscLogDouble start_timer, end_timer;
   PetscBool flg;
   PetscEnum mode_idx = (PetscEnum)MODE_FORWARD;
-  const char* const modeNames[] = {"forward", "inversion", NULL};
+  const char* const modeNames[] = {"forward", "inversion", "SimMode", "MODE_", NULL};
 
   /* PETSC initialization */
   PetscFunctionBeginUser;
