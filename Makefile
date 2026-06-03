@@ -96,6 +96,64 @@ build:
 	@mkdir -p build
 
 # -----------------------------------------------------------------------------
+# Integration tests
+# -----------------------------------------------------------------------------
+# Integration tests live in tests/integration/test_*.c. Each is linked into its
+# own binary against the shared (main-less) object files and run serially with
+# one rank.
+INTEGRATION_TEST_DIR  := tests/integration
+SHARED_OBJS           := $(patsubst src/%.c,$(OBJDIR)/%.o,$(SHARED_SRCS))
+INTEGRATION_TEST_SRCS := $(wildcard $(INTEGRATION_TEST_DIR)/test_*.c)
+INTEGRATION_TEST_BINS := $(patsubst $(INTEGRATION_TEST_DIR)/%.c,build/%,$(INTEGRATION_TEST_SRCS))
+
+# Compilation rule for integration test sources
+$(OBJDIR)/%.o: $(INTEGRATION_TEST_DIR)/%.c | $(OBJDIR)
+	@echo "[CC] $<"
+	@${PETSC_COMPILE_SINGLE} $(CFLAGS) $(I_CFLAGS) -I$(INTEGRATION_TEST_DIR) -c $< -o $@
+
+# Link an integration test binary against the shared object files
+build/test_%: $(OBJDIR)/test_%.o $(SHARED_OBJS) | build
+	@echo "[LD] $@"
+	@$(CLINKER) $^ -o $@ $(EXTRA_LDFLAGS) $(PETSC_LIB)
+
+# Number of MPI ranks for the e2e test. BDDC (the production preconditioner)
+# is a domain-decomposition method: with 1 rank it becomes impractically slow.
+# Production runs use 4 ranks, so the e2e test mirrors that.
+# The other tests are pure-function checks and stay on 1 rank to avoid /tmp
+# fixture races.
+TEST_NP ?= 4
+
+test: $(INTEGRATION_TEST_BINS)         ## Build and run integration tests (np=1 for unit-like, np=$(TEST_NP) for e2e)
+	@echo "[TEST] Running integration tests (e2e on $(TEST_NP) ranks, others on 1 rank)"
+	@status=0; \
+	logfile=$$(mktemp); \
+	rcfile=$$(mktemp); \
+	for t in $(INTEGRATION_TEST_BINS); do \
+		echo ">>> $$t" | tee -a $$logfile; \
+		if [ "$$(basename $$t)" = "test_e2e" ]; then \
+			( $(MPIEXEC) -n $(TEST_NP) $$t; echo $$? > $$rcfile ) 2>&1 | tee -a $$logfile; \
+		else \
+			( $(MPIEXEC) -n 1 $$t; echo $$? > $$rcfile ) 2>&1 | tee -a $$logfile; \
+		fi; \
+		rc=$$(cat $$rcfile); \
+		[ "$$rc" != "0" ] && status=1; \
+	done; \
+	echo ""; \
+	echo "=================================================="; \
+	echo "  Final summary"; \
+	echo "=================================================="; \
+	awk '/^>>>/{print ""; print $$0; next} /^\[(PASS|FAIL|SKIP)\]/{print "  " $$0}' $$logfile; \
+	echo ""; \
+	echo "=================================================="; \
+	pass=$$(grep -c '^\[PASS\]' $$logfile); \
+	fail=$$(grep -c '^\[FAIL\]' $$logfile); \
+	skip=$$(grep -c '^\[SKIP\]' $$logfile); \
+	echo "  Total: $$pass passed, $$fail failed, $$skip skipped"; \
+	echo "=================================================="; \
+	rm -f $$logfile $$rcfile; \
+	exit $$status
+
+# -----------------------------------------------------------------------------
 # Cleaning
 # -----------------------------------------------------------------------------
 clean::         ## Remove object files and executables
