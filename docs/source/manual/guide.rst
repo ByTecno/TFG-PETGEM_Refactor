@@ -13,10 +13,10 @@ Workflow
 The typical workflow for CSEM forward modeling in **PETGEM** consists of the following steps:
 
 1. Generate or import a mesh using `Gmsh <http://gmsh.info/>`_.  
-2. Define the subsurface resistivity model (see, e.g., ``tests/csem_model/generate_resistivity_model.py``)
-3. Create a parameter file (see, e.g., ``tests/csem_model/generate_params_file.py``)
+2. Define the subsurface resistivity model and parameter file (see, e.g., ``tests/csem_model/preprocess.py``)
+3. Generate the input bundle and parameter file with ``tests/csem_model/preprocess.py``
 4. Execute the CSEM kernel to perform the forward simulation
-5. Post-process the results (see, e.g., ``tests/csem_model/compare_responses.py``)  
+5. Post-process the results (see, e.g., ``tests/csem_model/postprocess.py``)
 
 Parameter files
 ***************
@@ -76,4 +76,4 @@ A typical command for a parallel execution is:
 
 .. code-block:: bash
 
-   mpirun -n 4 build/fm.csem -options_file path_to_params_file.txt
+   mpirun -n 4 build/petgem -mode forward -options_file path_to_params_file.txt

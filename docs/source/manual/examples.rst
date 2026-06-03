@@ -54,7 +54,7 @@ Set the desired polynomial order by modifying the ``NORD`` variable:
       -receiver_filename receivers.txt
 
    # Forward modeling (parallel example)
-   mpirun -n 4 build/fm.csem \
+   mpirun -n 4 build/petgem -mode forward \
       -options_file ${CSEM_TEST_DIR}/params_nord${NORD}.txt
 
    # Compare results with reference
@@ -69,7 +69,7 @@ Step-by-step
 
 1. **Compilation**
 
-   ``make`` builds the PETGEM executable (``build/fm.csem``).
+   ``make`` builds the PETGEM executable (``build/petgem``).
 
 2. **Environment setup**
 
@@ -90,12 +90,12 @@ Step-by-step
 
 5. **Forward modeling**
 
-   ``fm.csem`` runs in parallel (4 MPI tasks in this test case)
+   ``petgem -mode forward`` runs in parallel (4 MPI tasks in this test case)
    using the generated parameter file to compute the CSEM responses.
 
 6. **Results comparison**
 
-   ``compare_responses.py ${NORD}`` validates PETGEM results
+   ``postprocess.py`` validates PETGEM results
    against the semi-analytical 1D reference responses
    from Dipole1D.
 
@@ -152,7 +152,7 @@ resistivity model, parameter file, execute the forward modeling, and generate th
        -receiver_filename receivers.txt
 
    # Forward modeling (parallel example)
-   mpirun -n 4 build/fm.csem.extrae \
+   mpirun -n 4 build/petgem.extrae -mode forward \
        -options_file ${EXTRAE_TEST_DIR}/params_nord${NORD}.txt
 
    # Merge intermediate files and create the trace
@@ -177,7 +177,7 @@ Step-by-step
 2. **Compilation**
 
    ``make USE_EXTRAE=1`` builds PETGEM with Extrae instrumentation enabled
-   (``build/fm.csem.extrae``).
+   (``build/petgem.extrae``).
 
 3. **Mesh generation**
 
@@ -193,7 +193,7 @@ Step-by-step
 
 5. **Forward modeling**
 
-   ``fm.csem.extrae`` runs in parallel (4 MPI tasks in this test case)
+   ``petgem.extrae -mode forward`` runs in parallel (4 MPI tasks in this test case)
    using the generated parameter file to compute the CSEM responses
    while recording performance events.
 

@@ -95,7 +95,7 @@ You can build and run PETGEM inside Docker for a consistent development and test
       -resistivity_view model.vtu
 
    # Forward modeling (Parallel and specific to nord=1)
-   mpirun -n 4 build/fm.csem -options_file ${CSEM_TEST_DIR}/params_nord1.txt
+   mpirun -n 4 build/petgem -mode forward -options_file ${CSEM_TEST_DIR}/params_nord1.txt
    
 Documentation
 -------------

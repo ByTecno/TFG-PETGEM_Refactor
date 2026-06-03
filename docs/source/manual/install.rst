@@ -40,11 +40,16 @@ Docker installation
    make USE_EXTRAE=0
 
    # Run a test model
-   gmsh tests/csem_model/mesh_p1.geo -3
-   python3 tests/csem_model/generate_resistivity_model.py 1
-   python3 tests/csem_model/generate_params_file.py 1 
-   mpirun -n 4 build/fm.csem -options_file tests/csem_model/params_nord1.txt
-   python3 tests/csem_model/compare_responses.py 1 
+   export CSEM_TEST_DIR=tests/csem_model
+   gmsh ${CSEM_TEST_DIR}/mesh_p1.geo -3
+   python3 ${CSEM_TEST_DIR}/preprocess.py \
+      -nord 1 -case_dir ${CSEM_TEST_DIR} \
+      -mesh_filename mesh_p1.msh \
+      -source_filename sources.txt -receiver_filename receivers.txt
+   mpirun -n 4 build/petgem -mode forward -options_file ${CSEM_TEST_DIR}/params_nord1.txt
+   python3 ${CSEM_TEST_DIR}/postprocess.py \
+      -nord 1 -case_dir ${CSEM_TEST_DIR} \
+      -receiver_filename receivers.h5 -responses_filename responses_p1_src1.h5
 
 Makefile usage
 --------------
