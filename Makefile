@@ -102,7 +102,9 @@ build:
 # own binary against the shared (main-less) object files and run serially with
 # one rank.
 INTEGRATION_TEST_DIR  := tests/integration
-SHARED_OBJS           := $(patsubst src/%.c,$(OBJDIR)/%.o,$(SHARED_SRCS))
+# Project objects to link against, excluding petgem.o (the main): each test
+# provides its own main().
+SHARED_OBJS           := $(filter-out $(OBJDIR)/petgem.o,$(PETGEM_OBJS))
 INTEGRATION_TEST_SRCS := $(wildcard $(INTEGRATION_TEST_DIR)/test_*.c)
 INTEGRATION_TEST_BINS := $(patsubst $(INTEGRATION_TEST_DIR)/%.c,build/%,$(INTEGRATION_TEST_SRCS))
 
