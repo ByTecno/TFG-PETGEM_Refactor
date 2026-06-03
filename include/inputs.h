@@ -37,10 +37,9 @@ typedef struct {
     char meshFile[PETSC_MAX_PATH_LEN];
 } CommonParams;
 
-/* Forward mode currently has no specific parameters
- * Kept empty for future extensibility */
+/* Forward mode currently has no specific parameters */
 typedef struct {
-    
+    char _reserved;  /* Placeholder char to avoid compilation warning */
 } ForwardParams;
 
 /* Inversion mode specific parameters */
