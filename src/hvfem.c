@@ -3512,6 +3512,44 @@ static PetscErrorCode finalizeGradientMatrixOrder1(Mat G) {
 }
 
 
+/**
+ * @brief Initializes the FEM context for a given PETGEM simulation problem.
+ *
+ * @param[in]  params Pointer to the simulation parameters structure, used to
+ *                     retrieve the polynomial order (nord) of the Nédélec basis.
+ * @param[in]  dm     DMPlex mesh object used as the basis for cloning the H1 DM.
+ * @param[out] fem    Pointer to the FEMContext structure to be initialized.
+ *
+ * @return PetscErrorCode PETSC_SUCCESS on successful execution.
+ *
+ * @details
+ * This function sets up all the data structures required to perform Nédélec
+ * finite element computations for a given polynomial order:
+ *
+ *   - Computes the number of degrees of freedom (DOFs) associated with
+ *     vertices, edges, faces, and the volume, as well as the total number
+ *     of DOFs per cell for both the Nédélec space and the H1 (Lagrange)
+ *     space.
+ *   - Clones the input DM into an H1-conforming DM (`fem->H1dm`) and builds
+ *     its associated PetscSection, used for the discrete gradient operator.
+ *   - Computes the 3D and 1D quadrature points and weights required for
+ *     numerical integration over cells and edges.
+ *   - Allocates the Nédélec basis coefficient matrix (`nedelecCoeffs`) and
+ *     its corresponding derivative matrices (`Dx_Ni`, `Dy_Ni`, `Dz_Ni`).
+ *   - Populates the `NedelecOps` dispatch table (`fem->ops`) with the set of
+ *     function pointers corresponding to the requested polynomial order
+ *     (`fem->nord`), enabling order-specific implementations to be selected
+ *     at runtime.
+ *   - Calls the dispatched `computeCoefficients` operation to precompute the
+ *     Nédélec basis coefficients and their spatial derivatives.
+ *
+ * @note
+ * - Currently only nord = 1 is implemented; nord = 2 and nord = 3 are
+ *   reserved for future work and trigger a PETSC_ERR_SUP error.
+ * - Any other value of nord results in a PETSC_ERR_ARG_OUTOFRANGE error.
+ * - All memory allocated here (quadrature points/weights, Nédélec
+ *   coefficients, H1 DM) must be released with destroyFEMContext().
+ */
 PetscErrorCode setupFEMContext(const csemParams* params, DM dm, FEMContext* fem) {
   PetscFunctionBeginUser;
 
@@ -3612,6 +3650,32 @@ PetscErrorCode setupFEMContext(const csemParams* params, DM dm, FEMContext* fem)
 }
 
 
+/**
+ * @brief Releases all resources allocated by setupFEMContext().
+ *
+ * @param[in,out] fem Pointer to the FEMContext structure whose internal
+ *                     data structures will be freed.
+ *
+ * @return PetscErrorCode PETSC_SUCCESS on successful execution.
+ *
+ * @details
+ * This function frees all heap-allocated memory and PETSc objects created
+ * during setupFEMContext():
+ *
+ *   - The 3D quadrature points (per-point coordinate arrays and the point
+ *     array itself) and the associated quadrature weights.
+ *   - The 1D quadrature points and weights.
+ *   - The per-row arrays of the Nédélec basis coefficient matrix
+ *     (`nedelecCoeffs`) and its derivative matrices (`Dx_Ni`, `Dy_Ni`,
+ *     `Dz_Ni`), followed by the top-level arrays themselves.
+ *   - The H1-conforming DM (`fem->H1dm`) created during setup.
+ *
+ * @note
+ * - This function must be called exactly once for every successful call to
+ *   setupFEMContext() to avoid memory leaks.
+ * - Only the internal members of `fem` are freed; the `FEMContext` structure
+ *   itself remains the caller's responsibility.
+ */
 PetscErrorCode destroyFEMContext(FEMContext* fem) {
   PetscFunctionBeginUser;
 
